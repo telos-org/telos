@@ -79,8 +79,8 @@ Preview a spec, apply it, and watch `telos` work:
 ```bash
 telos apply SPEC.md --dry-run         # preview the application
 telos apply SPEC.md                   # create the Goal and print its ID
-telos logs g_c7d2f0a4e8 --follow   # follow the agents' work
-telos describe g_c7d2f0a4e8        # status, service URL, and cost
+telos logs g_c7d2f0a4e8 --follow      # follow the agents' work
+telos describe g_c7d2f0a4e8           # status, service URL, and cost
 ```
 
 When the service meets its spec, the Goal is `ready`:
