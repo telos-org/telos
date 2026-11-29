@@ -268,21 +268,28 @@ This writes the spec and its skills to a directory named after the Goal. Use `--
 
 ## Pause
 
-To stop the harness working on a Goal, you can pause it with:
+To stop the harness working on a Goal, pause it with a message for its agents:
 
 ```console
-$ telos pause goal_c7d2f0a4e8
+$ telos pause goal_c7d2f0a4e8 -m "Fixing the reading-list header by hand."
 Paused goal_c7d2f0a4e8
 ```
 
-The service keeps running while the Goal is paused. To resume the harness, run:
+The service keeps running while the Goal is paused. While you have paused it, you can run commands in the agents' workspace. There is no shell: the arguments after `--` are passed as given. Use `--stdin FILE` (or `-` for this command's stdin) to give the command input, and `--timeout` (1s to 80s, 1m by default) to bound it:
 
 ```console
-$ telos resume goal_c7d2f0a4e8
+$ telos exec goal_c7d2f0a4e8 -- git status --short
+$ telos exec goal_c7d2f0a4e8 --stdin fix.patch -- git apply -
+```
+
+`telos exec` exits with the command's exit code, 128 plus the signal that ended it, 255 if Telos fails, or 2 for a usage error. Anyone who can apply to the Goal directly can use it. To resume the harness, say what you changed and what the agents should do next:
+
+```console
+$ telos resume goal_c7d2f0a4e8 -m "The header now wraps; keep it."
 Resumed goal_c7d2f0a4e8
 ```
 
-Only workspace admins can pause or resume a Goal. A Goal can be paused while it's `working`, `ready` or `retrying`, and resumed while it's `paused` or blocked by its spec.
+The agents read both messages, and the resume note lists the commands you ran. `telos logs` shows each note. Messages are required, up to 4,000 characters. Only workspace admins can pause or resume a Goal. A Goal can be paused while it's `working`, `ready` or `retrying`, and resumed while it's `paused` or blocked by its spec.
 
 ## Delete
 

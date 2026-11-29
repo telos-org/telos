@@ -1,0 +1,441 @@
+package sessionapi_test
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/telos-org/telos/internal/sessionapi"
+	"github.com/telos-org/telos/internal/sessionupdate"
+)
+
+const pauseNote = `{"paused":true,"pause_id":"p1","message":"Fixing the header by hand.","operator":"ada@example.com"}`
+
+// newPausedGoal returns a server that takes the operator token
+// "operator-token", its store, and a goal on it that ada@example.com paused
+// in the pause window p1.
+func newPausedGoal(t *testing.T) (*httptest.Server, *sessionapi.FileStore, string) {
+	t.Helper()
+	srv, store := newBearerTestServer(t, "operator-token")
+	t.Cleanup(srv.Close)
+	store.OnNote = sessionupdate.ProjectNote
+	created, err := store.UpdateSpec("shop", sessionapi.SessionSpecUpdateRequest{
+		SpecMarkdown: "---\nversion: 0.1.0\nname: shop\nplatform: cloud\n---\n# Shop\n",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := created.Session.SessionID
+	if err := os.MkdirAll(filepath.Join(store.Root, id, "workspace"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := operatorCall(t, srv, "PUT", "/api/sessions/"+id+"/pause", pauseNote); code != http.StatusOK {
+		t.Fatalf("pause = %d %s", code, body)
+	}
+	return srv, store, id
+}
+
+// operatorCall sends a request with the operator token and returns the
+// status and body of the answer.
+func operatorCall(t *testing.T, srv *httptest.Server, method, path, body string) (int, string) {
+	t.Helper()
+	req, err := http.NewRequest(method, srv.URL+path, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer operator-token")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	answer, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(answer)
+}
+
+// execCommand runs argv as command id in the pause window p1 and returns the
+// status, the result and the refusal.
+func execCommand(t *testing.T, srv *httptest.Server, id, commandID string, req sessionapi.ExecRequest) (int, sessionapi.ExecResponse, string) {
+	t.Helper()
+	req.ID, req.Operator = commandID, "ada@example.com"
+	if req.PauseID == "" {
+		req.PauseID = "p1"
+	}
+	body, _ := json.Marshal(req)
+	code, answer := operatorCall(t, srv, "POST", "/api/sessions/"+id+"/exec", string(body))
+	var resp sessionapi.ExecResponse
+	var refusal struct{ Detail string }
+	_ = json.Unmarshal([]byte(answer), &resp)
+	_ = json.Unmarshal([]byte(answer), &refusal)
+	return code, resp, refusal.Detail
+}
+
+func decodeB64(t *testing.T, s string) string {
+	t.Helper()
+	data, err := base64.StdEncoding.DecodeString(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+// specDir is the folder of the goal's transcript, evidence and exec.jsonl.
+func specDir(t *testing.T, store *sessionapi.FileStore, id string) string {
+	t.Helper()
+	session, err := store.Get(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Dir(*session.Specs[0].EvidencePath)
+}
+
+func readManifest(t *testing.T, store *sessionapi.FileStore, id string) *sessionapi.Manifest {
+	t.Helper()
+	m, err := sessionapi.ReadManifest(filepath.Join(store.Root, id, "session.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// transcriptEndsWith reports whether the goal's transcript ends with want,
+// where each TIME stands for a timestamp.
+func transcriptEndsWith(t *testing.T, store *sessionapi.FileStore, id, want string) bool {
+	t.Helper()
+	transcript, err := os.ReadFile(filepath.Join(specDir(t, store, id), "transcript-"+id+".md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pattern := strings.ReplaceAll(regexp.QuoteMeta(want), "TIME", `\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z`)
+	return regexp.MustCompile(pattern + `$`).Match(transcript)
+}
+
+// lastNote is the last <external_update> in the goal's transcript.
+func lastNote(t *testing.T, store *sessionapi.FileStore, id string) string {
+	t.Helper()
+	transcript, err := os.ReadFile(filepath.Join(specDir(t, store, id), "transcript-"+id+".md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, note, _ := strings.Cut(string(transcript[strings.LastIndex(string(transcript), "<external_update>"):]), "\n")
+	return note
+}
+
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(30 * time.Second); !cond(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+	}
+}
+
+func TestPauseAndResumeNotesReachTheTranscriptLogsAndEachAgentRole(t *testing.T) {
+	srv, store, id := newPausedGoal(t)
+	base := "/api/sessions/" + id
+	for _, step := range []struct{ method, path, body string }{
+		{"PUT", "/pause", `{"paused":false}`}, // Cloud's poll ends no pause window
+		{"POST", "/resume", `{"pause_id":"p1","message":"Fixed the header.","operator":"ada@example.com"}`},
+	} {
+		if code, body := operatorCall(t, srv, step.method, base+step.path, step.body); code != http.StatusOK {
+			t.Fatalf("%s %s = %d %s", step.method, step.path, code, body)
+		}
+	}
+	want := "<external_update>\nSource: pause\n\nOperator: ada@example.com\nAt: TIME\n\nFixing the header by hand.\n</external_update>\n" +
+		"\n## External Update\n\n" +
+		"<external_update>\nSource: resume\n\nOperator: ada@example.com\nAt: TIME\n\nFixed the header.\n\n" +
+		"Paused from TIME to TIME. No commands ran while the agents were paused.\n</external_update>\n"
+	if !transcriptEndsWith(t, store, id, want) {
+		t.Fatal("the transcript does not end with the pause and resume notes")
+	}
+
+	events, err := store.Events(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var notes []string
+	for _, event := range events {
+		if event.Event == "external_update" {
+			notes = append(notes, fmt.Sprint(event.Data["source"], " by ", event.Data["operator"], ": ", event.Data["message"]))
+		}
+	}
+	if strings.Join(notes, "|") != "pause by ada@example.com: Fixing the header by hand.|resume by ada@example.com: Fixed the header." {
+		t.Fatalf("evidence notes = %q", notes)
+	}
+
+	// Each role gets both notes until it has had a turn with them.
+	sessionDir := filepath.Join(store.Root, id)
+	prover := sessionapi.UnreadAgentNotes(sessionDir, "prover")
+	if len(prover) != 2 || !strings.HasPrefix(prover[1].Text, "Source: resume\n\nOperator: ada@example.com") {
+		t.Fatalf("prover notes = %+v", prover)
+	}
+	if err := sessionapi.MarkAgentNotesRead(sessionDir, "prover", []string{prover[0].ID, prover[1].ID}); err != nil {
+		t.Fatal(err)
+	}
+	if got := sessionapi.UnreadAgentNotes(sessionDir, "prover"); len(got) != 0 {
+		t.Fatalf("prover still has %d notes", len(got))
+	}
+	if got := sessionapi.UnreadAgentNotes(sessionDir, "verifier"); len(got) != 2 {
+		t.Fatalf("verifier has %d notes, want 2", len(got))
+	}
+}
+
+func TestExecRunsInThePausedWorkspaceAndTheResumeNoteCountsIt(t *testing.T) {
+	srv, store, id := newPausedGoal(t)
+	t.Setenv("TELOS_API_TOKEN", "operator-secret") // telosd's own token
+	workspace := filepath.Join(store.Root, id, "workspace")
+	if err := os.WriteFile(filepath.Join(workspace, "note.txt"), []byte("from the workspace\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	req := sessionapi.ExecRequest{
+		Argv:     []string{"sh", "-c", "cat - note.txt; echo ${TELOS_API_TOKEN-no token}; echo oops >&2; exit 3"},
+		StdinB64: base64.StdEncoding.EncodeToString([]byte("from stdin\n")),
+	}
+	code, resp, detail := execCommand(t, srv, id, "cmd-1", req)
+	if code != http.StatusOK || resp.ExitCode != 3 || decodeB64(t, resp.StdoutB64) != "from stdin\nfrom the workspace\nno token\n" || decodeB64(t, resp.StderrB64) != "oops\n" {
+		t.Fatalf("exec = %d %q %+v", code, detail, resp)
+	}
+
+	log := filepath.Join(specDir(t, store, id), "exec.jsonl")
+	data, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type record struct {
+		ID, Event, Operator string
+		PauseID             string `json:"pause_id"`
+		StdinB64            string `json:"stdin_b64"`
+		Argv                []string
+		TimeoutS            int `json:"timeout_s"`
+		sessionapi.ExecResponse
+	}
+	var admitted, completed record
+	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	if len(lines) != 2 || json.Unmarshal([]byte(lines[0]), &admitted) != nil || json.Unmarshal([]byte(lines[1]), &completed) != nil {
+		t.Fatalf("exec.jsonl is not an admitted and a completed record:\n%s", data)
+	}
+	if admitted.ID != "cmd-1" || admitted.Event != "admitted" || admitted.PauseID != "p1" || admitted.Operator != "ada@example.com" ||
+		admitted.StdinB64 != req.StdinB64 || len(admitted.Argv) != 3 || admitted.TimeoutS != 60 {
+		t.Fatalf("admitted record = %+v, want the command", admitted)
+	}
+	if completed.ID != "cmd-1" || completed.Event != "completed" || completed.ExecResponse != resp {
+		t.Fatalf("completed record = %+v, want its result %+v", completed, resp)
+	}
+
+	if code, body := operatorCall(t, srv, "POST", "/api/sessions/"+id+"/resume", `{"pause_id":"p1","message":"Done.","operator":"ada@example.com"}`); code != http.StatusOK {
+		t.Fatalf("resume = %d %s", code, body)
+	}
+	note := lastNote(t, store, id)
+	for _, part := range []string{"Done.", "Commands completed while the agents were paused: 1.", "`" + log + "` with these ids: cmd-1."} {
+		if !strings.Contains(note, part) {
+			t.Fatalf("the resume note lacks %q:\n%s", part, note)
+		}
+	}
+	if code, _, detail := execCommand(t, srv, id, "cmd-2", sessionapi.ExecRequest{Argv: []string{"true"}}); code != http.StatusConflict || !strings.HasPrefix(detail, "This goal is not paused.") {
+		t.Fatalf("exec after resume = %d %q", code, detail)
+	}
+}
+
+func TestExecIsRefusedOutsideItsPauseWindowOrWhileAgentsRun(t *testing.T) {
+	srv, store, id := newPausedGoal(t)
+	if code, _, _ := execCommand(t, srv, id, "cmd-1", sessionapi.ExecRequest{Argv: []string{"true"}}); code != http.StatusOK {
+		t.Fatalf("first command = %d", code)
+	}
+	// An agent inherits its worker's execution lock and keeps it after the
+	// worker is gone.
+	execution, err := sessionapi.AcquireExecution(filepath.Join(store.Root, id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent := exec.Command("sleep", "60")
+	agent.ExtraFiles = []*os.File{execution}
+	if err := agent.Start(); err != nil {
+		t.Fatal(err)
+	}
+	execution.Close()
+	for _, tc := range []struct {
+		name      string
+		commandID string
+		req       sessionapi.ExecRequest
+		code      int
+		detail    string
+	}{
+		{"another pause window", "cmd-2", sessionapi.ExecRequest{Argv: []string{"true"}, PauseID: "p0"}, http.StatusConflict, "This goal is not paused. Run `telos pause GOAL -m MESSAGE` first."},
+		{"the same command again", "cmd-1", sessionapi.ExecRequest{Argv: []string{"true"}}, http.StatusConflict, "A command with this command_id was already admitted."},
+		{"agents still running", "cmd-3", sessionapi.ExecRequest{Argv: []string{"true"}}, http.StatusConflict, "The agents are still stopping. Try again in a few seconds."},
+		{"no program", "cmd-4", sessionapi.ExecRequest{}, http.StatusBadRequest, "The argv field must name a program to run."},
+		{"stdin too large", "cmd-5", sessionapi.ExecRequest{Argv: []string{"cat"}, StdinB64: base64.StdEncoding.EncodeToString(make([]byte, 2<<20+1))}, http.StatusRequestEntityTooLarge, "The stdin is larger than 2 MiB."},
+	} {
+		if code, _, detail := execCommand(t, srv, id, tc.commandID, tc.req); code != tc.code || detail != tc.detail {
+			t.Errorf("%s: exec = %d %q, want %d %q", tc.name, code, detail, tc.code, tc.detail)
+		}
+	}
+	_ = agent.Process.Kill()
+	_ = agent.Wait()
+	if code, _, detail := execCommand(t, srv, id, "cmd-3", sessionapi.ExecRequest{Argv: []string{"true"}}); code != http.StatusOK {
+		t.Fatalf("exec once the agent exited = %d %q", code, detail)
+	}
+
+	// Four commands running are as many as a goal takes at once.
+	workspace := filepath.Join(store.Root, id, "workspace")
+	done := make(chan int, 4)
+	for i := range 4 {
+		go func() {
+			code, _, _ := execCommand(t, srv, id, fmt.Sprint("running-", i), sessionapi.ExecRequest{Argv: []string{"sh", "-c", fmt.Sprintf("touch started-%d; sleep 2", i)}})
+			done <- code
+		}()
+	}
+	waitFor(t, "four commands to start", func() bool {
+		started, _ := filepath.Glob(filepath.Join(workspace, "started-*"))
+		return len(started) == 4
+	})
+	if code, _, detail := execCommand(t, srv, id, "cmd-6", sessionapi.ExecRequest{Argv: []string{"true"}}); code != http.StatusConflict || detail != "4 commands are already running. Wait for one to finish." {
+		t.Fatalf("a fifth command at once = %d %q", code, detail)
+	}
+	for range 4 {
+		<-done
+	}
+}
+
+func TestResumeWaitsForRunningCommandsAndKeepsTheHoldIfItsNoteFails(t *testing.T) {
+	srv, store, id := newPausedGoal(t)
+	workspace := filepath.Join(store.Root, id, "workspace")
+	done := make(chan int, 1)
+	go func() {
+		code, _, _ := execCommand(t, srv, id, "cmd-1", sessionapi.ExecRequest{Argv: []string{"sh", "-c", "touch started; sleep 1"}})
+		done <- code
+	}()
+	waitFor(t, "the command to start", func() bool {
+		_, err := os.Stat(filepath.Join(workspace, "started"))
+		return err == nil
+	})
+	if code, _, _ := execCommand(t, srv, id, "cmd-1", sessionapi.ExecRequest{Argv: []string{"true"}}); code != http.StatusConflict {
+		t.Fatalf("the running command's ID again = %d, want 409", code)
+	}
+	resume := `{"pause_id":"p1","message":"Done.","operator":"ada@example.com"}`
+	if code, body := operatorCall(t, srv, "POST", "/api/sessions/"+id+"/resume", resume); code != http.StatusConflict || !strings.Contains(body, "A command is still running.") {
+		t.Fatalf("resume while a command runs = %d %s", code, body)
+	}
+	if code := <-done; code != http.StatusOK {
+		t.Fatalf("command = %d", code)
+	}
+
+	store.OnNote = func(sessionapi.NoteEvent) error { return errors.New("disk full") }
+	if code, _ := operatorCall(t, srv, "POST", "/api/sessions/"+id+"/resume", resume); code != http.StatusInternalServerError {
+		t.Fatalf("resume whose note fails = %d, want 500", code)
+	}
+	if m := readManifest(t, store, id); m.Intervention == nil || len(m.Intervention.Commands) != 1 || !m.OnHold() {
+		t.Fatalf("a failed resume changed the pause window: %+v", m.Intervention)
+	}
+}
+
+func TestExecStopsTheCommandAtItsLimits(t *testing.T) {
+	srv, _, id := newPausedGoal(t)
+	run := func(t *testing.T, commandID string, argv ...string) sessionapi.ExecResponse {
+		t.Helper()
+		_, resp, _ := execCommand(t, srv, id, commandID, sessionapi.ExecRequest{Argv: argv, TimeoutS: 1})
+		return resp
+	}
+	t.Run("time limit", func(t *testing.T) {
+		if resp := run(t, "sleep", "sleep", "60"); !resp.TimedOut || resp.ExitCode != 128+int(syscall.SIGTERM) {
+			t.Errorf("a command past its time limit = %+v", resp)
+		}
+	})
+	t.Run("24 MiB of output", func(t *testing.T) {
+		resp := run(t, "head", "head", "-c", "25165825", "/dev/zero")
+		if !resp.StdoutTruncated || len(decodeB64(t, resp.StdoutB64)) != 24<<20 || resp.ExitCode != 0 {
+			t.Errorf("exit %d, cut %t, %d bytes", resp.ExitCode, resp.StdoutTruncated, len(decodeB64(t, resp.StdoutB64)))
+		}
+	})
+	t.Run("what it leaves in its group is killed", func(t *testing.T) {
+		resp := run(t, "background", "sh", "-c", "sleep 60 & echo $!")
+		var pid int
+		if _, err := fmt.Sscan(decodeB64(t, resp.StdoutB64), &pid); err != nil || resp.ExitCode != 0 {
+			t.Fatalf("background command = %+v", resp)
+		}
+		waitFor(t, "the background process to be killed", func() bool { return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) })
+	})
+}
+
+func TestRecoveryStopsCommandsALostTelosdLeftAndReportsThemUnknown(t *testing.T) {
+	srv, store, id := newPausedGoal(t)
+	orphan := exec.Command("sleep", "60") // marked as telosd marks a command
+	orphan.Env = append(os.Environ(), "TELOS_EXEC_ID=cmd-lost")
+	if err := orphan.Start(); err != nil {
+		t.Fatal(err)
+	}
+	exited := make(chan struct{})
+	go func() { _ = orphan.Wait(); close(exited) }()
+	t.Cleanup(func() { _ = orphan.Process.Kill(); <-exited })
+	// telosd admitted and started the command, then died before settling it.
+	if _, err := sessionapi.MutateManifest(filepath.Join(store.Root, id, "session.json"), func(m *sessionapi.Manifest) error {
+		m.Intervention.Commands = append(m.Intervention.Commands, sessionapi.ExecCommand{
+			ID: "cmd-lost", AdmittedAt: "2026-11-29T14:00:00.000000Z",
+		})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := store.RecoverCommands(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat("/proc/self/environ"); err == nil { // recovery finds processes through /proc
+		select {
+		case <-exited:
+		case <-time.After(10 * time.Second):
+			t.Fatal("recovery left the command running")
+		}
+	}
+	if m := readManifest(t, store, id); m.Intervention.Commands[0].Outcome != "unknown" {
+		t.Fatalf("recovered command = %+v", m.Intervention.Commands[0])
+	}
+	if code, body := operatorCall(t, srv, "POST", "/api/sessions/"+id+"/resume", `{"pause_id":"p1","message":"Done.","operator":"ada@example.com"}`); code != http.StatusOK {
+		t.Fatalf("resume = %d %s", code, body)
+	}
+	note := lastNote(t, store, id)
+	for _, part := range []string{"Commands completed while the agents were paused: 0.", "outcome is unknown, since telosd lost track of them: cmd-lost.", "with these ids: cmd-lost."} {
+		if !strings.Contains(note, part) {
+			t.Fatalf("the resume note lacks %q:\n%s", part, note)
+		}
+	}
+}
+
+// Pausing again adds a note to the open pause window and keeps its commands.
+// A pause Cloud names anew takes over a window it no longer knows, such as one
+// a delayed request opened after Cloud saw the goal resumed.
+func TestPausingAgainKeepsThePauseWindowsCommands(t *testing.T) {
+	srv, store, id := newPausedGoal(t)
+	if code, _, detail := execCommand(t, srv, id, "cmd-1", sessionapi.ExecRequest{Argv: []string{"true"}}); code != http.StatusOK {
+		t.Fatalf("exec = %d %q", code, detail)
+	}
+	for _, pause := range []string{pauseNote, strings.Replace(pauseNote, `"p1"`, `"p2"`, 1)} {
+		if code, body := operatorCall(t, srv, "PUT", "/api/sessions/"+id+"/pause", pause); code != http.StatusOK {
+			t.Fatalf("pause = %d %s", code, body)
+		}
+	}
+	if in := readManifest(t, store, id).Intervention; in.PauseID != "p2" || len(in.Commands) != 1 {
+		t.Fatalf("pause window = %+v, want p2 with the command", in)
+	}
+	if code, _ := operatorCall(t, srv, "PUT", "/api/sessions/"+id+"/pause", pauseNote); code != http.StatusConflict {
+		t.Fatalf("a delayed older pause = %d, want 409", code)
+	}
+	if code, body := operatorCall(t, srv, "POST", "/api/sessions/"+id+"/resume", `{"pause_id":"p2","message":"Done.","operator":"ada@example.com"}`); code != http.StatusOK {
+		t.Fatalf("resume = %d %s", code, body)
+	}
+	if note := lastNote(t, store, id); !strings.Contains(note, "Commands completed while the agents were paused: 1.") {
+		t.Fatalf("the resume note lost the command:\n%s", note)
+	}
+}

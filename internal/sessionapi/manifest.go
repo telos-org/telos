@@ -41,6 +41,39 @@ type Manifest struct {
 	// operator (Cloud). Agents stop while either holds them; see OnHold.
 	Issue  *Issue `json:"issue,omitempty"`
 	Paused bool   `json:"paused,omitempty"`
+	// Intervention is a person's pause, open from a Pause with a message
+	// until Resume hands off to the agents. It holds the agents on its own,
+	// so lifting Paused never ends it.
+	Intervention *Intervention `json:"intervention,omitempty"`
+	// AgentNotes are people's pause and resume notes that an agent role has
+	// not yet been given.
+	AgentNotes []AgentNote `json:"agent_notes,omitempty"`
+}
+
+// Intervention is one pause window. PauseID is Cloud's name for it.
+// Log is its exec.jsonl, beside the evidence of the spec it opened on.
+type Intervention struct {
+	PauseID  string        `json:"pause_id"`
+	PausedAt string        `json:"paused_at"`
+	Log      string        `json:"log"`
+	Commands []ExecCommand `json:"commands,omitempty"`
+}
+
+// ExecCommand is a command admitted in an intervention; exec.jsonl holds
+// the command itself. Outcome is empty while it runs, then "completed" or
+// "unknown", once its result is recorded there.
+type ExecCommand struct {
+	ID         string `json:"id"`
+	AdmittedAt string `json:"admitted_at"`
+	Outcome    string `json:"outcome,omitempty"`
+}
+
+// AgentNote is a note for the agents, kept until every role in Unread has
+// had a turn with it.
+type AgentNote struct {
+	ID     string   `json:"id"`
+	Text   string   `json:"text"`
+	Unread []string `json:"unread"`
 }
 
 // IssueStatus says whether an Issue stops agents (blocked) or not (retrying).
@@ -117,9 +150,10 @@ func (i *Issue) Blocked() bool {
 	return i != nil && i.Status == IssueBlocked
 }
 
-// OnHold reports whether agents must stop: a blocked issue or Cloud's hold.
+// OnHold reports whether agents must stop: a blocked issue, Cloud's hold or
+// a person's intervention.
 func (m *Manifest) OnHold() bool {
-	return m != nil && (m.Paused || m.Issue.Blocked())
+	return m != nil && (m.Paused || m.Intervention != nil || m.Issue.Blocked())
 }
 
 type Workspace struct {

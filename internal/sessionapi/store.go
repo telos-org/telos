@@ -1,6 +1,7 @@
 package sessionapi
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -68,8 +69,9 @@ type Store interface {
 	List() ([]Session, error)
 	Get(id string) (*Session, error)
 	Stop(id string) (*Session, error)
-	Pause(id string, paused bool) (*Session, error)
-	Resume(id string) (*Session, error)
+	Pause(id string, paused bool, note Note) (*Session, error)
+	Resume(id string, note Note) (*Session, error)
+	Exec(ctx context.Context, id string, req ExecRequest) (*ExecResponse, error)
 	Transcript(id string) (string, error)
 	WriteWorkspace(id string, w io.Writer) error
 	Events(id string) ([]SessionEvent, error)
@@ -83,8 +85,12 @@ type FileStore struct {
 	Root         string
 	PackageRoot  string
 	OnSpecUpdate func(SpecUpdateEvent)
-	runtime      SessionRuntime
-	mu           sync.Mutex
+	// OnNote writes a person's note for a root session's agents.
+	OnNote  func(NoteEvent) error
+	runtime SessionRuntime
+	mu      sync.Mutex
+	// execs maps the ID of each command running here to its runningExec.
+	execs sync.Map
 }
 
 // NewFileStore returns a FileStore rooted at the given directory.
@@ -923,6 +929,7 @@ func (fs *FileStore) Stop(id string) (*Session, error) {
 		return nil, err
 	}
 	terminateRunner(runner)
+	fs.stopCommands(id)
 	m, err = ReadManifest(fs.manifestPath(id))
 	if err != nil {
 		return nil, err
@@ -931,31 +938,9 @@ func (fs *FileStore) Stop(id string) (*Session, error) {
 	return fs.deriveSession(id, m)
 }
 
-// Pause sets the operator's pause on a root session. Agents stop while it is
-// on, so pausing also clears a retrying issue: paused agents are not retrying,
-// and a worker waiting out a retry sees its goal changed even if the pause
-// lifts before its next check.
-func (fs *FileStore) Pause(id string, paused bool) (*Session, error) {
-	return fs.mutateRoot(id, func(m *Manifest) {
-		m.Paused = paused
-		if paused && m.Issue != nil && m.Issue.Status == IssueRetrying {
-			m.Issue = nil
-		}
-	})
-}
-
-// Resume clears a blocked issue so agents work on the spec again. It leaves
-// the pause alone: PUT .../pause owns that, so an account hold Cloud keeps on
-// survives a Resume.
-func (fs *FileStore) Resume(id string) (*Session, error) {
-	return fs.mutateRoot(id, func(m *Manifest) {
-		if m.Issue.Blocked() {
-			m.Issue = nil
-		}
-	})
-}
-
-func (fs *FileStore) mutateRoot(id string, mutate func(*Manifest)) (*Session, error) {
+// mutateRoot changes the manifest of a root session, the only kind that can
+// be paused, resumed or run a command in, and returns the session.
+func (fs *FileStore) mutateRoot(id string, mutate func(*Manifest) error) (*Session, error) {
 	fs.mu.Lock()
 	defer fs.mu.Unlock()
 	if !fileExists(fs.manifestPath(id)) {
@@ -963,10 +948,9 @@ func (fs *FileStore) mutateRoot(id string, mutate func(*Manifest)) (*Session, er
 	}
 	m, err := MutateManifest(fs.manifestPath(id), func(m *Manifest) error {
 		if !isTopLevelManifest(m) || m.SessionKind != KindController {
-			return fmt.Errorf("only root sessions can be paused or resumed: %w", ErrInvalidSession)
+			return fmt.Errorf("only root sessions can be paused, resumed or run a command in: %w", ErrInvalidSession)
 		}
-		mutate(m)
-		return nil
+		return mutate(m)
 	})
 	if err != nil {
 		return nil, err
@@ -1142,6 +1126,11 @@ func (fs *FileStore) deriveSessionWithEvidence(id string, m *Manifest, includeEv
 		Reconciliation:        deriveReconciliation(m),
 		Issue:                 m.Issue,
 		Paused:                m.Paused,
+		Exec:                  true,
+		AgentsRunning:         m.Intervention != nil && fs.agentsRunning(id),
+	}
+	if m.Intervention != nil {
+		s.PauseID = m.Intervention.PauseID
 	}
 
 	if s.Config == nil {

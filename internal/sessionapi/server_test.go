@@ -3097,6 +3097,7 @@ func TestPauseAndResumeRootSession(t *testing.T) {
 	for _, tc := range []struct{ method, path, body, token string }{
 		{"PUT", "/api/sessions/sess_root/pause", `{"paused":false}`, rootToken},
 		{"POST", "/api/sessions/sess_root/resume", "", rootToken},
+		{"POST", "/api/sessions/sess_root/exec", `{"command_id":"c1","pause_id":"p1","operator":"ada","argv":["true"]}`, rootToken},
 	} {
 		if code, _ := call(tc.method, tc.path, tc.body, tc.token); code != http.StatusForbidden {
 			t.Fatalf("agent token %s %s = %d, want 403", tc.method, tc.path, code)
@@ -3126,7 +3127,7 @@ func TestPauseAndResumeRootSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	if err := json.NewDecoder(resp.Body).Decode(&list); err != nil || len(list.Sessions) != 1 || !list.Sessions[0].Paused {
-		t.Fatalf("list does not report the hold: %+v %v", list, err)
+	if err := json.NewDecoder(resp.Body).Decode(&list); err != nil || len(list.Sessions) != 1 || !list.Sessions[0].Paused || !list.Sessions[0].Exec {
+		t.Fatalf("list does not report the hold and exec: %+v %v", list, err)
 	}
 }

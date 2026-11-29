@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1617,5 +1618,52 @@ func TestRunnerIdentityUsesLocalSubprocess(t *testing.T) {
 	}
 	if runner.PodNamespace != "" {
 		t.Fatalf("pod_namespace: got %v", runner.PodNamespace)
+	}
+}
+
+// A run takes the execution lock before it checks the hold, so a command a
+// person runs during a pause never overlaps an agent turn or a checkpoint.
+func TestRunDoesNothingWhileHeldOrWhileExecutionIsBusy(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	session, err := CreateLocalSession(writeTestSpec(t, dir), LocalRunConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(session.SessionDir, "session.json")
+	setIntervention := func(in *sessionapi.Intervention) {
+		t.Helper()
+		if _, err := sessionapi.MutateManifest(path, func(m *sessionapi.Manifest) error {
+			m.Intervention = in
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec := &fakeExecutor{verifierResult: game.TurnResult{Role: "verifier", Status: game.StatusConcede, Logs: "<status>CONCEDE</status>"}}
+	idle := func(what string) {
+		t.Helper()
+		if m, _ := sessionapi.ReadManifest(path); len(exec.tasks) != 0 || len(m.Epochs) != 0 {
+			t.Fatalf("%s: %d turns, %d epochs", what, len(exec.tasks), len(m.Epochs))
+		}
+	}
+
+	setIntervention(&sessionapi.Intervention{PauseID: "p1"})
+	if result, err := RunLocalSessionWithExecutor(session.SessionDir, exec); err != nil || result.GameResult != game.GameStopped {
+		t.Fatalf("held run = %+v, %v", result, err)
+	}
+	idle("held by a person's pause")
+	setIntervention(nil)
+	execution, err := sessionapi.AcquireExecution(session.SessionDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RunLocalSessionWithExecutor(session.SessionDir, exec); !errors.Is(err, sessionapi.ErrExecutionBusy) {
+		t.Fatalf("run while execution is held elsewhere = %v", err)
+	}
+	idle("execution held elsewhere")
+	execution.Close()
+	if result, err := RunLocalSessionWithExecutor(session.SessionDir, exec); err != nil || result.GameResult != game.GameSuccess {
+		t.Fatalf("run once free = %+v, %v", result, err)
 	}
 }

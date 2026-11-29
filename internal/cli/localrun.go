@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/telos-org/telos/internal/executor"
@@ -134,6 +135,22 @@ func RunLocalSession(sessionDir string) (*game.PVGResult, error) {
 
 // RunLocalSessionWithExecutor runs a session with an optional custom executor.
 func RunLocalSessionWithExecutor(sessionDir string, exec game.AgentExecutor) (*game.PVGResult, error) {
+	// The run holds the execution lock from before it checks the hold until
+	// its last workspace write, so Exec never overlaps it.
+	execution, err := sessionapi.AcquireExecution(sessionDir)
+	if err != nil {
+		return nil, err
+	}
+	defer execution.Close()
+	// Background services an agent started inherit the file too, so the lock
+	// is released here rather than when they exit. A worker killed outright
+	// cannot release it: Exec then waits for those services to exit, since
+	// telosd cannot tell them from an agent that outlived its worker.
+	defer syscall.Flock(int(execution.Fd()), syscall.LOCK_UN)
+	if root, _ := sessionapi.ReadRootManifest(sessionDir); root.OnHold() {
+		return &game.PVGResult{GameResult: game.GameStopped, Error: "held"}, nil
+	}
+
 	manifest, err := sessionapi.ReadManifest(manifestPath(sessionDir))
 	if err != nil {
 		return nil, fmt.Errorf("read session manifest: %w", err)
@@ -202,6 +219,7 @@ func RunLocalSessionWithExecutor(sessionDir string, exec game.AgentExecutor) (*g
 	}
 
 	if pi, ok := agentExec.(*executor.PiExecutor); ok {
+		pi.Platform.ExtraFiles = []*os.File{execution}
 		agentExec = &sessionInferenceExecutor{PiExecutor: pi, sessionDir: sessionDir}
 	}
 
@@ -218,6 +236,16 @@ func RunLocalSessionWithExecutor(sessionDir string, exec game.AgentExecutor) (*g
 		// own turns show that what it retries works again.
 		pvgCfg.RecordBlock = func(message string) string { return recordBlock(sessionDir, epochID, message) }
 		pvgCfg.OnTurnSucceeded = func() { ClearRetryingIssue(sessionDir) }
+		// People's notes go to the goal's own agents; its tasks' agents
+		// work from the briefs those agents write.
+		pvgCfg.UnreadNotes = func(role string) []game.Note {
+			var notes []game.Note
+			for _, note := range sessionapi.UnreadAgentNotes(sessionDir, role) {
+				notes = append(notes, game.Note{ID: note.ID, Text: note.Text})
+			}
+			return notes
+		}
+		pvgCfg.NotesRead = func(role string, ids []string) error { return sessionapi.MarkAgentNotesRead(sessionDir, role, ids) }
 	}
 	pvg := game.NewPVG(compiled, agentExec, state, pvgCfg)
 	result := pvg.Run()

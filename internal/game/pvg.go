@@ -175,7 +175,7 @@ func (p *PVG) runProverTurn(deadline time.Time) TurnResult {
 	p.Evidence.Log("round_start", roundNum, "prover", map[string]interface{}{"audience": "user"})
 
 	task := spec.RenderTask(spec.RoleProver, p.Compiled, p.State.TranscriptPath)
-	return p.runAgentTurn(roundNum, "prover", p.Result.ProverRounds, task, deadline)
+	return p.runTurnWithNotes(roundNum, "prover", p.Result.ProverRounds, task, deadline)
 }
 
 func (p *PVG) runVerifierTurn(deadline time.Time) TurnResult {
@@ -188,7 +188,33 @@ func (p *PVG) runVerifierTurn(deadline time.Time) TurnResult {
 	if p.Config.RecordBlock != nil {
 		task = spec.RenderRootVerifierTask(p.Compiled, p.State.TranscriptPath)
 	}
-	return p.runAgentTurn(roundNum, "verifier", p.Result.VerifierRounds, task, deadline)
+	return p.runTurnWithNotes(roundNum, "verifier", p.Result.VerifierRounds, task, deadline)
+}
+
+// runTurnWithNotes runs a turn whose task ends with the people's notes the
+// role has not had yet. They count as read once a turn ends without an
+// error, so a failed turn gets them again.
+func (p *PVG) runTurnWithNotes(roundNum int, role string, roleRound int, task string, deadline time.Time) TurnResult {
+	var notes []Note
+	if p.Config.UnreadNotes != nil {
+		notes = p.Config.UnreadNotes(role)
+	}
+	ids := make([]string, len(notes))
+	if len(notes) > 0 {
+		task += "\n\n# Notes from people\n\nA person paused or resumed your agents since your last turn. " +
+			"These notes are also in the transcript.\n"
+		for i, note := range notes {
+			ids[i] = note.ID
+			task += "\n<external_update>\n" + note.Text + "\n</external_update>\n"
+		}
+	}
+	turn := p.runAgentTurn(roundNum, role, roleRound, task, deadline)
+	if len(notes) > 0 && turn.Error == "" {
+		if err := p.Config.NotesRead(role, ids); err != nil {
+			log.Printf("record the notes %s read: %v", role, err)
+		}
+	}
+	return turn
 }
 
 // verifierBlocked reports a root verifier's verdict that the spec cannot be

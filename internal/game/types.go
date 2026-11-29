@@ -78,6 +78,17 @@ type PVGConfig struct {
 	// "" when the spec changed since the game started, or the record failed;
 	// the game then continues.
 	RecordBlock func(message string) (reason string)
+	// UnreadNotes returns people's notes that role has not had a turn with,
+	// and NotesRead records that it has. Only the goal's root session sets
+	// them.
+	UnreadNotes func(role string) []Note
+	NotesRead   func(role string, ids []string) error
+}
+
+// Note is a person's note for the agents, as its transcript entry reads.
+type Note struct {
+	ID   string
+	Text string
 }
 
 // PVGResult holds the aggregated result of a PVG run.

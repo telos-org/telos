@@ -2,6 +2,7 @@ package game
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,9 +23,11 @@ type fakeExecutor struct {
 	turnDirs        []string
 	delay           time.Duration
 	onTurn          func(*TurnState)
+	tasks           []string // role: task, for each turn
 }
 
 func (f *fakeExecutor) ExecuteTurn(task string, role string, ts *TurnState) TurnResult {
+	f.tasks = append(f.tasks, role+": "+task)
 	if f.onTurn != nil {
 		f.onTurn(ts)
 	}
@@ -936,5 +939,37 @@ func TestPVGFailurePreservesCapturedStderr(t *testing.T) {
 		if strings.Contains(string(data), "STDERR_DETAILS") {
 			t.Fatalf("captured stderr leaked into %s", path)
 		}
+	}
+}
+
+func TestPVGGivesEachRoleItsUnreadNotesUntilATurnSucceedsWithThem(t *testing.T) {
+	state := NewPVGState("pvg-test", filepath.Join(t.TempDir(), "specs", "pvg-test"), "test-session-notes")
+	state.Ensure()
+	exec := &fakeExecutor{
+		proverResults:   []TurnResult{{Role: "prover", Error: "pi_failed:1", Recoverable: true}},
+		verifierResults: []TurnResult{{Role: "verifier"}, {Role: "verifier", Status: StatusConcede}},
+	}
+	unread := map[string]bool{"prover": true, "verifier": true}
+	NewPVG(compileTestSpec(t), exec, state, PVGConfig{
+		UnreadNotes: func(role string) []Note {
+			if !unread[role] {
+				return nil
+			}
+			return []Note{{ID: "n1", Text: "Source: resume\n\nFixed the header."}}
+		},
+		NotesRead: func(role string, ids []string) error {
+			unread[role] = !slices.Equal(ids, []string{"n1"})
+			return nil
+		},
+	}).Run()
+
+	var given []string
+	for _, task := range exec.tasks {
+		role, _, _ := strings.Cut(task, ":")
+		given = append(given, fmt.Sprint(role, " ", strings.Contains(task, "# Notes from people") && strings.Contains(task, "<external_update>\nSource: resume\n\nFixed the header.\n</external_update>")))
+	}
+	// The failed prover turn does not count as reading the note.
+	if want := []string{"prover true", "verifier true", "prover true", "verifier false"}; !slices.Equal(given, want) {
+		t.Fatalf("notes given per turn = %v, want %v", given, want)
 	}
 }
