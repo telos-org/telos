@@ -96,7 +96,7 @@ Service   https://reading-list-c7d2f0a4e8.usetelos.ai
 Logs      telos logs g_c7d2f0a4e8
 ```
 
-When the Goal's spec changes, all open proposals become stale. A stale proposal can't be updated or applied. To start over, run `telos pull` on the Goal, redo your changes, and propose again. To close a proposal, run `telos delete p_3f9a2b7c`.
+When the Goal changes, all open proposals become stale. A stale proposal can't be updated or applied. To start over, run `telos pull` on the Goal, redo your changes, and propose again. To close a proposal, run `telos delete p_3f9a2b7c`.
 
 To find proposals and comments, run `telos list` with `--filter`:
 
