@@ -110,7 +110,7 @@ Thinking  cloud default (resolved on apply)
 Once the preview looks good, use `telos apply` to deploy the spec to Telos Cloud.
 
 ```console
-$ telos apply SPEC.md
+$ telos apply SPEC.md -m "First version"
 Created reading-list
 
 Status    working
@@ -128,7 +128,7 @@ The `apply` command returns immediately and starts the Goal in the cloud with a 
 To change the model or thinking effort, apply the same goal spec with the updated setting:
 
 ```console
-$ telos apply SPEC.md --model telos/max --thinking high
+$ telos apply SPEC.md -m "Use the max tier" --model telos/max --thinking high
 ```
 
 If the goal spec and settings are unchanged, `apply` reports `No changes to <name>`.
@@ -197,7 +197,7 @@ reading-list  blocked (SPEC_UNSATISFIABLE)  g_c7d2f0a4e8
 | `PAYMENT_PAST_DUE` | `blocked` | A payment failed. | Update the payment method. |
 | `SPEND_CAP_REACHED` | `blocked` | The workspace reached its monthly spend cap. | Raise or remove the cap. |
 | `WORKSPACE_ARCHIVED` | `blocked` | The workspace is archived. | Restore the workspace. |
-| `INTERNAL_ERROR` | `blocked` | The Goal failed to deploy. | Re-apply with `telos apply SPEC.md`. If it fails again, contact Telos support (hello@usetelos.ai) with the Goal ID. |
+| `INTERNAL_ERROR` | `blocked` | The Goal failed to deploy. | Re-apply with `telos apply SPEC.md -m "MSG"`. If it fails again, contact Telos support (hello@usetelos.ai) with the Goal ID. |
 | `INTERNAL_ERROR` | `retrying` | Telos hit an error on its side. | Nothing at first. Telos keeps retrying. If it doesn't recover, contact Telos support (hello@usetelos.ai) with the Goal ID. |
 | `INFERENCE_PROVIDER_ERROR` | `retrying` | The model provider is returning errors. | Check the Goal's API key or subscription, or wait for the model provider to recover. |
 
@@ -250,7 +250,7 @@ Thinking  unchanged
 Apply the update:
 
 ```console
-$ telos apply SPEC.md
+$ telos apply SPEC.md -m "Record who added each book"
 Updated reading-list
 
 Status    working
@@ -264,7 +264,7 @@ Service   https://reading-list-c7d2f0a4e8.usetelos.ai
 Logs      telos logs g_c7d2f0a4e8
 ```
 
-Add `-m "MSG"` to describe the revision (defaults to `Deploy v0.2.0`).
+`-m "MSG"` describes the revision and is required.
 
 If the Goal has been updated by someone else, you can fetch its current spec with:
 

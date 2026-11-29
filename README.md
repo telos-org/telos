@@ -77,10 +77,10 @@ starred rubric in an independent evaluation before `ready`.
 Preview a spec, apply it, and watch `telos` work:
 
 ```bash
-telos apply SPEC.md --dry-run         # preview the application
-telos apply SPEC.md                   # create the Goal and print its ID
-telos logs g_c7d2f0a4e8 --follow      # follow the agents' work
-telos describe g_c7d2f0a4e8           # status, service URL, and cost
+telos apply SPEC.md --dry-run             # preview the application
+telos apply SPEC.md -m "First version"    # create the Goal and print its ID
+telos logs g_c7d2f0a4e8 --follow          # follow the agents' work
+telos describe g_c7d2f0a4e8               # status, service URL, and cost
 ```
 
 When the service meets its spec, the Goal is `ready`:
@@ -104,7 +104,7 @@ same Goal. `telos` reconciles the running software toward the new desired state.
 
 ```bash
 telos apply SPEC.md --dry-run
-telos apply SPEC.md
+telos apply SPEC.md -m "Record who added each book"
 ```
 
 To let your team review a change first, propose it instead:

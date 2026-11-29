@@ -9,11 +9,11 @@ Telos is designed to be flexible and neutral to model choice, and supports the o
 You can select a model from the CLI with `--model <name>/<model-id>`, where `<name>` is `telos` for managed inference or the name you gave your API key or subscription. A default can be set in the [web UI](https://usetelos.ai/workspace?tab=inference). For new Goals, `--thinking` accepts `low`, `medium`, `high`, or `xhigh`.
 
 ```console
-$ telos apply SPEC.md --model telos/max --thinking high
-$ telos apply SPEC.md --model my-anthropic-key/claude-sonnet-5-5
+$ telos apply SPEC.md -m "Use the max tier" --model telos/max --thinking high
+$ telos apply SPEC.md -m "Use my Anthropic key" --model my-anthropic-key/claude-sonnet-5-5
 ```
 
-These flags can also update an existing Goal without a spec version bump.
+These flags can also update an existing Goal without a spec version bump. Only workspace admins can change an existing Goal's model or thinking.
 
 You can switch between managed inference, API keys, and subscriptions by selecting the new connection's name. The change takes effect at the next agent turn.
 

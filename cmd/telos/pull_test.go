@@ -218,7 +218,7 @@ func TestCmdApplyUsesExactRegistryPackageWithoutRepublishing(t *testing.T) {
 			if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
 				t.Fatal(err)
 			}
-			if len(request) != 2 || request["package_ref"] != "@telos/demo:1.2.3" || request["force"] != true {
+			if len(request) != 3 || request["package_ref"] != "@telos/demo:1.2.3" || request["force"] != true || request["revision_message"] != "Test" {
 				t.Fatalf("forced deployment request = %#v", request)
 			}
 			forcedUpdate = true
@@ -244,7 +244,7 @@ func TestCmdApplyUsesExactRegistryPackageWithoutRepublishing(t *testing.T) {
 	t.Setenv("TELOS_CONTEXT", "")
 
 	out := captureStdout(t, func() {
-		cmdApply([]string{"@telos/demo:1.2.3", "--json"})
+		cmdApply([]string{"@telos/demo:1.2.3", "-m", "Test", "--json"})
 	})
 	if published {
 		t.Fatal("registry apply republished the package")
@@ -260,9 +260,9 @@ func TestCmdApplyUsesExactRegistryPackageWithoutRepublishing(t *testing.T) {
 		t.Fatalf("create checked for an existing Goal %d times, want 1", listed)
 	}
 
-	goals = []any{map[string]any{"id": "sess_registry", "name": "demo", "state": "healthy", "can_deploy": true}}
+	goals = []any{map[string]any{"id": "sess_registry", "name": "demo", "state": "healthy", "can_deploy": true, "can_change_settings": true}}
 	out = captureStdout(t, func() {
-		cmdApply([]string{"@telos/demo:1.2.3", "--force", "--json"})
+		cmdApply([]string{"@telos/demo:1.2.3", "-m", "Test", "--force", "--json"})
 	})
 	if !forcedUpdate {
 		t.Fatal("forced registry apply did not update the deployment")

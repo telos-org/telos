@@ -108,7 +108,7 @@ func TestApplyInferenceExplicitSettings(t *testing.T) {
 			server := inferenceTestServer(t, handlers)
 			defer server.Close()
 			configureInferenceApplyTest(t, server.URL)
-			args := []string{"@telos/demo:1.2.3", "--context", "@telos", "--json"}
+			args := []string{"@telos/demo:1.2.3", "-m", "Test", "--context", "@telos", "--json"}
 			if tt.model != "" {
 				args = append(args, "--model", tt.model)
 			}
@@ -171,7 +171,7 @@ func TestApplyInferenceInvalidFlagsDoNoWork(t *testing.T) {
 	}
 	t.Setenv("TELOS_SESSION_ID", "sess_parent")
 	t.Setenv("TELOS_API_TOKEN", "agent-token")
-	_, stderr, err := inferenceCLIProcess(t, "apply", "@telos/demo:1.2.3", "--thinking", "high")
+	_, stderr, err := inferenceCLIProcess(t, "apply", "@telos/demo:1.2.3", "-m", "Test", "--thinking", "high")
 	if err == nil || !strings.Contains(stderr, "cannot be used from inside") || requests.Load() != 0 {
 		t.Fatalf("agent bypassed apply restriction: %v %s", err, stderr)
 	}
@@ -187,7 +187,7 @@ func TestSpecApplyIgnoresInferenceEnvironment(t *testing.T) {
 			})
 		},
 		"GET /api/deployments": func(w http.ResponseWriter, r *http.Request) {
-			_, _ = w.Write([]byte(`{"deployments":[{"id":"sess_test","name":"demo","state":"healthy","can_deploy":true}]}`))
+			_, _ = w.Write([]byte(`{"deployments":[{"id":"sess_test","name":"demo","state":"healthy","can_deploy":true,"can_change_settings":true}]}`))
 		},
 		"GET /api/packages/telos/demo/versions/1.2.3": func(w http.ResponseWriter, r *http.Request) {
 			_ = json.NewEncoder(w).Encode(map[string]string{"scope": "telos", "name": "demo", "version": "1.2.3", "ref": "@telos/demo:1.2.3", "digest": pkg.Digest})
@@ -199,7 +199,7 @@ func TestSpecApplyIgnoresInferenceEnvironment(t *testing.T) {
 			updates.Add(1)
 			var body map[string]json.RawMessage
 			_ = json.NewDecoder(r.Body).Decode(&body)
-			if len(body) != 1 || string(body["package_ref"]) != `"@telos/demo:1.2.3"` {
+			if len(body) != 2 || string(body["package_ref"]) != `"@telos/demo:1.2.3"` || string(body["revision_message"]) != `"Test"` {
 				t.Errorf("spec update included settings: %s", body)
 			}
 			_, _ = w.Write([]byte(`{"id":"sess_test","state":"deploying"}`))
@@ -207,7 +207,7 @@ func TestSpecApplyIgnoresInferenceEnvironment(t *testing.T) {
 	})
 	defer server.Close()
 	configureInferenceApplyTest(t, server.URL)
-	out := captureStdout(t, func() { cmdApply([]string{"@telos/demo:1.2.3", "--json"}) })
+	out := captureStdout(t, func() { cmdApply([]string{"@telos/demo:1.2.3", "-m", "Test", "--json"}) })
 	if updates.Load() != 1 || !strings.Contains(out, `"operation": "updated"`) {
 		t.Fatalf("existing spec update failed with inference env vars: %s", out)
 	}
@@ -223,7 +223,7 @@ func TestApplyInferenceUsesTheGoalReceipt(t *testing.T) {
 	server := inferenceTestServer(t, handlers)
 	defer server.Close()
 	configureInferenceApplyTest(t, server.URL)
-	out := captureStdout(t, func() { cmdApply([]string{"@telos/demo:1.2.3", "--model", "Work Anthropic/claude-test"}) })
+	out := captureStdout(t, func() { cmdApply([]string{"@telos/demo:1.2.3", "-m", "Test", "--model", "Work Anthropic/claude-test"}) })
 	for _, want := range []string{"Updated demo", "Status    working", "Goal      goal_test", "Package   @telos/demo:1.2.3", "Model     Work Anthropic/claude-test", "Thinking  medium"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("output missing %q:\n%s", want, out)
@@ -249,7 +249,7 @@ func TestApplyInferenceReportsCloudRejection(t *testing.T) {
 			server := inferenceTestServer(t, handlers)
 			defer server.Close()
 			configureInferenceApplyTest(t, server.URL)
-			out, stderr, err := inferenceCLIProcess(t, "apply", "@telos/demo:1.2.3", "--model", "telos/max")
+			out, stderr, err := inferenceCLIProcess(t, "apply", "@telos/demo:1.2.3", "-m", "Test", "--model", "telos/max")
 			if err == nil || out != "" || !strings.Contains(stderr, rejection.message) || writes.Load() != 1 {
 				t.Fatalf("rejection not reported: %v %s %s (writes %d)", err, out, stderr, writes.Load())
 			}
@@ -319,7 +319,7 @@ func TestApplySettingsWithAnUnchangedLocalSpec(t *testing.T) {
 				server := inferenceTestServer(t, handlers)
 				defer server.Close()
 				configureInferenceApplyTest(t, server.URL)
-				args := []string{"apply", path, "--thinking", change.thinking, "--json"}
+				args := []string{"apply", path, "-m", "Test", "--thinking", change.thinking, "--json"}
 				if change.model != "" {
 					args = append(args, "--model", change.model)
 				}

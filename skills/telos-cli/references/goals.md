@@ -143,4 +143,4 @@ Digest    sha256:b474a99a2705e23cf905a484ec6d14ef58b56bbe62e9292783466ec363b5072
 Path      how-to-fish
 ```
 
-If you've programmed in C before, this shape will feel familiar. A `SPEC.md` and the skills it loads are like `main.c` and the libraries it links. Skill packages are those libraries, and spec packages are the binaries. You can apply a spec package directly by its ref, like running a binary: `telos apply @alice/undersea-survival:0.1.0`.
+If you've programmed in C before, this shape will feel familiar. A `SPEC.md` and the skills it loads are like `main.c` and the libraries it links. Skill packages are those libraries, and spec packages are the binaries. You can apply a spec package directly by its ref, like running a binary: `telos apply @alice/undersea-survival:0.1.0 -m "MSG"`.

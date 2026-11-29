@@ -38,13 +38,13 @@ func applyTestProcess(t *testing.T, dir string, args ...string) (string, string,
 }
 
 func TestApplyDeploysToTheGoalTheSpecNames(t *testing.T) {
-	goal := `{"id":"goal_live","name":"example","state":"running","status":"ready","can_deploy":true,"package_ref":"@person/example:1.0.0"}`
+	goal := `{"id":"goal_live","name":"example","state":"running","status":"ready","can_deploy":true,"can_change_settings":true,"package_ref":"@person/example:1.0.0"}`
 	for _, tt := range []struct {
 		name, goals, route, want string
 	}{
 		{"existing Goal", `{"deployments":[{"id":"goal_other","name":"other","state":"running"},` + goal + `]}`, "PUT /api/deployments/goal_live", "Updated example"},
 		{"no Goal with that name", `{"deployments":[{"id":"goal_other","name":"other","state":"running"}]}`, "POST /api/deployments", "Created example"},
-		{"name of a Goal shared by link", `{"deployments":[{"id":"goal_shared","name":"example","state":"running","access_source":"link","can_deploy":true}]}`, "POST /api/deployments", "Created example"},
+		{"name of a Goal shared by link", `{"deployments":[{"id":"goal_shared","name":"example","state":"running","access_source":"link","can_deploy":true,"can_change_settings":true}]}`, "POST /api/deployments", "Created example"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var message any
@@ -82,7 +82,7 @@ func TestApplyDeploysToTheGoalTheSpecNames(t *testing.T) {
 }
 
 func TestApplySaysWhenTheGoalAlreadyRunsTheSpec(t *testing.T) {
-	goal := `{"id":"goal_live","name":"example","state":"running","status":"ready","can_deploy":true,"package_digest":"sha256:aaa"}`
+	goal := `{"id":"goal_live","name":"example","state":"running","status":"ready","can_deploy":true,"can_change_settings":true,"package_digest":"sha256:aaa"}`
 	for _, tt := range []struct {
 		name, answer, want string
 	}{
@@ -107,7 +107,7 @@ func TestApplySaysWhenTheGoalAlreadyRunsTheSpec(t *testing.T) {
 			configureCloudTest(t, server.URL)
 			dir := applyTestSpec(t)
 
-			out, stderr, err := applyTestProcess(t, dir, "apply", "SPEC.md")
+			out, stderr, err := applyTestProcess(t, dir, "apply", "SPEC.md", "-m", "Test")
 			if err != nil || !strings.HasPrefix(out, tt.want) {
 				t.Fatalf("err=%v stdout=%q stderr=%q, want %q", err, out, stderr, tt.want)
 			}
@@ -124,14 +124,26 @@ func TestApplyRefusesBeforeUploadingTheSpec(t *testing.T) {
 		{
 			"Goal requires proposals",
 			`{"deployments":[{"id":"goal_c7d2f0a4e8","name":"example","state":"running","can_deploy":false}]}`,
-			[]string{"apply", "SPEC.md"},
+			[]string{"apply", "SPEC.md", "-m", "Test"},
 			"error: example (goal_c7d2f0a4e8) requires proposals\nTo propose: telos propose SPEC.md -t \"TITLE\"\n",
 		},
 		{
 			"force on a new Goal",
 			`{"deployments":[]}`,
-			[]string{"apply", "SPEC.md", "--force"},
+			[]string{"apply", "SPEC.md", "-m", "Test", "--force"},
 			"error: --force applies only to an update, and personal has no Goal named example yet\n",
+		},
+		{
+			"no message",
+			`{"deployments":[]}`,
+			[]string{"apply", "SPEC.md"},
+			"error: -m \"MSG\" is required to describe the revision\n",
+		},
+		{
+			"settings from a member",
+			`{"deployments":[{"id":"goal_c7d2f0a4e8","name":"example","state":"running","can_deploy":true,"can_change_settings":false}]}`,
+			[]string{"apply", "SPEC.md", "-m", "Test", "--thinking", "low"},
+			"error: only workspace admins can change example's model or thinking\n",
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -226,7 +238,7 @@ func TestApplyCreatingAGoalThatRequiresProposalsSaysToPropose(t *testing.T) {
 		"POST /api/packages":                              respondJSON(map[string]any{"ref": "@person/example:1.0.0"}),
 		"POST /api/deployments":                           respondError(http.StatusForbidden, "proposal_required", "example requires proposals"),
 	})
-	_, stderr, err := applyTestProcess(t, applyTestSpec(t), "apply", "SPEC.md")
+	_, stderr, err := applyTestProcess(t, applyTestSpec(t), "apply", "SPEC.md", "-m", "Test")
 	if want := "error: example requires proposals\nTo propose: telos propose SPEC.md -t \"TITLE\"\n"; err == nil || stderr != want {
 		t.Fatalf("err=%v stderr=%q, want %q", err, stderr, want)
 	}

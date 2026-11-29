@@ -68,6 +68,8 @@ func prepareCloudApply(control *cloud.Client, input string, options cloudApplyOp
 		return nil, fmt.Errorf("--force applies only to an update, and %s has no Goal named %s yet", control.ContextName(), prepared.name)
 	case prepared.goal != nil && !prepared.goal.CanDeploy:
 		return nil, proposalRequiredError(prepared.goal, input, nil)
+	case prepared.goal != nil && (options.model != nil || options.thinking != nil) && !prepared.goal.CanChangeSettings:
+		return nil, fmt.Errorf("only workspace admins can change %s's model or thinking", prepared.goal.Name)
 	case prepared.goal == nil:
 		if options.newGoalSettings != nil {
 			prepared.runtime, err = options.newGoalSettings()

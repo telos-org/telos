@@ -91,9 +91,12 @@ type SessionRecord struct {
 	AccessSource      string            `json:"access_source,omitempty"`
 	// CanDeploy is whether the viewer may deploy a spec directly, rather than
 	// propose it.
-	CanDeploy    bool    `json:"can_deploy"`
-	ServiceURL   *string `json:"service_url,omitempty"`
-	DashboardURL *string `json:"dashboard_url,omitempty"`
+	CanDeploy bool `json:"can_deploy"`
+	// CanChangeSettings is whether the viewer may change the model or
+	// thinking: workspace admins only.
+	CanChangeSettings bool    `json:"can_change_settings"`
+	ServiceURL        *string `json:"service_url,omitempty"`
+	DashboardURL      *string `json:"dashboard_url,omitempty"`
 	// FailureReason is the raw lifecycle error; only --json shows it.
 	FailureReason *string `json:"failure_reason,omitempty"`
 	CreatedAt     string  `json:"created_at"`

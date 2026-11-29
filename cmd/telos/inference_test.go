@@ -143,7 +143,7 @@ func TestCloudApplyModelPrecedenceIgnoresLegacyDefault(t *testing.T) {
 				t.Fatal(err)
 			}
 			captureStdout(t, func() {
-				cmdApply(append([]string{"@telos/demo:1.2.3", "--json"}, tt.flags...))
+				cmdApply(append([]string{"@telos/demo:1.2.3", "-m", "Test", "--json"}, tt.flags...))
 			})
 
 			var request map[string]json.RawMessage
@@ -381,11 +381,11 @@ func TestCloudApplyInferenceErrors(t *testing.T) {
 		message  string
 		requests int32
 	}{
-		{"API key model rejected by Cloud", []string{"apply", path, "--model", "Work Anthropic/missing"}, "model is unavailable for this connection (HTTP 422)", 1},
-		{"subscription model rejected by Cloud", []string{"apply", path, "--model", "My ChatGPT/missing"}, "model is unavailable for this connection (HTTP 422)", 1},
-		{"missing API key or subscription", []string{"apply", path, "--model", "Missing/model"}, "no saved API key or subscription matches", 0},
-		{"missing model", []string{"apply", path, "--model", "Work Anthropic/"}, "model ID is required", 0},
-		{"invalid syntax", []string{"apply", path, "--model", "Work Anthropic"}, "--model must be", 0},
+		{"API key model rejected by Cloud", []string{"apply", path, "-m", "Test", "--model", "Work Anthropic/missing"}, "model is unavailable for this connection (HTTP 422)", 1},
+		{"subscription model rejected by Cloud", []string{"apply", path, "-m", "Test", "--model", "My ChatGPT/missing"}, "model is unavailable for this connection (HTTP 422)", 1},
+		{"missing API key or subscription", []string{"apply", path, "-m", "Test", "--model", "Missing/model"}, "no saved API key or subscription matches", 0},
+		{"missing model", []string{"apply", path, "-m", "Test", "--model", "Work Anthropic/"}, "model ID is required", 0},
+		{"invalid syntax", []string{"apply", path, "-m", "Test", "--model", "Work Anthropic"}, "--model must be", 0},
 		{"goal flag is removed", []string{"apply", path, "--goal", "sess_existing", "--model", "Work Anthropic/claude-test"}, "flag provided but not defined: -goal", 0},
 		{"empty context", []string{"config", "--context", ""}, "requires @handle", 0},
 	} {

@@ -40,7 +40,7 @@ func decodeApplyPreview(t *testing.T, args ...string) applyPreview {
 
 func registryApplyHandlers(pkg *spec.ApplyPackage) map[string]http.HandlerFunc {
 	return map[string]http.HandlerFunc{
-		"GET /api/deployments": jsonResponse(map[string]any{"deployments": []cloud.SessionRecord{{ID: "goal_test", Name: "demo", CanDeploy: true}}}),
+		"GET /api/deployments": jsonResponse(map[string]any{"deployments": []cloud.SessionRecord{{ID: "goal_test", Name: "demo", CanDeploy: true, CanChangeSettings: true}}}),
 		"GET /api/packages/telos/demo/versions/1.2.3": func(w http.ResponseWriter, r *http.Request) {
 			_ = json.NewEncoder(w).Encode(cloud.PackageVersionRecord{Scope: "telos", Name: "demo", Version: "1.2.3", Ref: "@telos/demo:1.2.3", Digest: pkg.Digest})
 		},
@@ -160,7 +160,7 @@ func TestApplyChecksResolvedPackageVersion(t *testing.T) {
 			for _, mode := range []string{"dry-run", "apply"} {
 				t.Run(mode, func(t *testing.T) {
 					writes.Store(0)
-					args := []string{"apply", fixture.path, "--json"}
+					args := []string{"apply", fixture.path, "-m", "Test", "--json"}
 					if mode == "dry-run" {
 						args = append(args, "--dry-run")
 					}
@@ -420,7 +420,7 @@ func TestApplyRejectsGoalPackageNameMismatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	handlers := registryApplyHandlers(testApplyPackage(t))
-	handlers["GET /api/deployments"] = jsonResponse(map[string]any{"deployments": []cloud.SessionRecord{{ID: "goal_test", Name: "other", CanDeploy: true}}})
+	handlers["GET /api/deployments"] = jsonResponse(map[string]any{"deployments": []cloud.SessionRecord{{ID: "goal_test", Name: "other", CanDeploy: true, CanChangeSettings: true}}})
 	handlers["GET /api/account/bootstrap"] = dryRunPublishScope
 	handlers["GET /api/packages/telos/other/versions/1.0.0"] = func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(cloud.PackageVersionRecord{
@@ -516,7 +516,7 @@ func TestApplyAllowsUnversionedSkillMatchingOlderRegistryVersion(t *testing.T) {
 					server := inferenceTestServer(t, handlers)
 					defer server.Close()
 					configureDryRunTest(t, server.URL)
-					args := []string{"apply", fixture.path, "--json"}
+					args := []string{"apply", fixture.path, "-m", "Test", "--json"}
 					if dryRun {
 						args = append(args, "--dry-run", "--diff")
 					}
@@ -736,7 +736,7 @@ func TestApplyDiffIsIndependentOfDryRun(t *testing.T) {
 				server := inferenceTestServer(t, handlers)
 				defer server.Close()
 				configureDryRunTest(t, server.URL)
-				args := []string{"apply", fixture.path, "--model", "telos/max", "--thinking", "low"}
+				args := []string{"apply", fixture.path, "-m", "Test", "--model", "telos/max", "--thinking", "low"}
 				if mode.dryRun {
 					args = append(args, "--dry-run")
 				}
@@ -784,7 +784,7 @@ func TestApplyDiffIncludesNewSpec(t *testing.T) {
 		}
 		server := inferenceTestServer(t, handlers)
 		configureDryRunTest(t, server.URL)
-		args := []string{"apply", "@telos/demo:1.2.3", "--model", "telos/default", "--thinking", "high", "--diff", "--json"}
+		args := []string{"apply", "@telos/demo:1.2.3", "-m", "Test", "--model", "telos/default", "--thinking", "high", "--diff", "--json"}
 		wantWrites := int32(1)
 		if dryRun {
 			args = append(args, "--dry-run")
@@ -836,12 +836,12 @@ func TestApplyWithUnreadableDeployedBaseline(t *testing.T) {
 			if err == nil || out != "" || !strings.Contains(stderr, "read deployed baseline") || updates.Load() != 0 {
 				t.Fatalf("dry-run error=%v writes=%d stdout=%s stderr=%s", err, updates.Load(), out, stderr)
 			}
-			out, stderr, err = inferenceCLIProcess(t, "apply", ref, "--json")
+			out, stderr, err = inferenceCLIProcess(t, "apply", ref, "-m", "Test", "--json")
 			if err != nil || updates.Load() != 1 || !strings.Contains(out, `"operation": "updated"`) ||
 				!strings.Contains(stderr, "warning: could not read deployed baseline") {
 				t.Fatalf("apply error=%v writes=%d stdout=%s stderr=%s", err, updates.Load(), out, stderr)
 			}
-			out, stderr, err = inferenceCLIProcess(t, "apply", ref, "--diff", "--json")
+			out, stderr, err = inferenceCLIProcess(t, "apply", ref, "-m", "Test", "--diff", "--json")
 			if err != nil || updates.Load() != 2 || !strings.Contains(out, "Content diffs are unavailable.") ||
 				!strings.Contains(stderr, "warning: could not read deployed baseline") {
 				t.Fatalf("apply diff error=%v writes=%d stdout=%s stderr=%s", err, updates.Load(), out, stderr)
@@ -858,7 +858,7 @@ func jsonResponse(value any) http.HandlerFunc {
 
 func assertApplyRejected(t *testing.T, input, message string) {
 	t.Helper()
-	args := []string{"apply", input}
+	args := []string{"apply", input, "-m", "Test"}
 	for _, flags := range [][]string{args, append(args, "--dry-run")} {
 		out, stderr, err := inferenceCLIProcess(t, flags...)
 		if err == nil || out != "" || !strings.Contains(stderr, message) {
@@ -889,7 +889,7 @@ func TestDryRunAndApplyRejectInvalidLaterSkillBeforePublishing(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, dryRun := range []bool{false, true} {
-		args := []string{"apply", path}
+		args := []string{"apply", path, "-m", "Test"}
 		if dryRun {
 			args = append(args, "--dry-run")
 		}
