@@ -50,6 +50,8 @@ func main() {
 		cmdDescribe(os.Args[2:])
 	case "logs":
 		cmdLogs(os.Args[2:])
+	case "history":
+		cmdHistory(os.Args[2:])
 	case "delete":
 		cmdDelete(os.Args[2:])
 	case "pause":
@@ -87,6 +89,7 @@ func usage(out io.Writer) {
 	fmt.Fprintln(out, "  list [KIND]        List Goals, proposals, or comments")
 	fmt.Fprintln(out, "  describe ID        Show a Goal or a proposal")
 	fmt.Fprintln(out, "  logs GOAL          Show recent activity")
+	fmt.Fprintln(out, "  history GOAL       List a Goal's accepted changes")
 	fmt.Fprintln(out, "  delete ID          Delete a Goal or close a proposal")
 	fmt.Fprintln(out, "  pause GOAL         Stop a Goal's agents; its app keeps running")
 	fmt.Fprintln(out, "  resume GOAL        Restart a paused or blocked Goal's agents")

@@ -10,6 +10,7 @@ go_library(
         "costs.go",
         "credentials.go",
         "credits.go",
+        "history.go",
         "inference.go",
         "proposals.go",
     ],
@@ -29,6 +30,7 @@ go_test(
         "cliauth_test.go",
         "client_retry_test.go",
         "client_test.go",
+        "history_test.go",
     ],
     embed = [":cloud"],
     deps = [
