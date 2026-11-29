@@ -11,9 +11,12 @@ import (
 func cmdPropose(args []string) {
 	fs := newCommandFlagSet("propose", "telos propose SPEC.md -t TITLE [-d TEXT] [flags]"+
 		"\n       telos propose [SPEC.md] --onto PROPOSAL [-m MSG] [-t TITLE] [-d TEXT] [flags]")
-	title := fs.String("t", "", "Proposal title")
-	description := fs.String("d", "", "Proposal description")
-	message := fs.String("m", "", "Update message; required with SPEC.md and --onto")
+	title := fs.String("title", "", "Proposal title")
+	fs.StringVar(title, "t", "", "Same as --title")
+	description := fs.String("description", "", "Proposal description")
+	fs.StringVar(description, "d", "", "Same as --description")
+	message := fs.String("message", "", "Update message; required with SPEC.md and --onto")
+	fs.StringVar(message, "m", "", "Same as --message")
 	onto := fs.String("onto", "", "ID of the proposal to update, rename, or describe")
 	jsonOut := fs.Bool("json", false, "JSON output")
 	contextValue := cloudContextFlag(fs)
@@ -33,7 +36,7 @@ func cmdPropose(args []string) {
 			requireArgCount(fs, 1, "one SPEC.md")
 		case *title == "":
 			exitUsage("-t TITLE is required to open a proposal")
-		case flagNameSet(fs, "m"):
+		case flagNamesSet(fs, "m", "message"):
 			exitUsage("-m names an update; use it with --onto PROPOSAL")
 		}
 		proposal, err := openProposal(cloudClient(contextOverride), specArg, *title, *description, contextOverride)
@@ -51,10 +54,10 @@ func cmdPropose(args []string) {
 	}
 
 	edit := cloud.ProposalEdit{}
-	if flagNameSet(fs, "t") {
+	if flagNamesSet(fs, "t", "title") {
 		edit.Title = title
 	}
-	if flagNameSet(fs, "d") {
+	if flagNamesSet(fs, "d", "description") {
 		edit.Description = description
 	}
 	switch {
@@ -62,7 +65,7 @@ func cmdPropose(args []string) {
 		exitUsage("--onto takes a proposal ID, such as p_3f9a2b7c")
 	case specArg != "" && *message == "":
 		exitUsage("-m MSG is required to add an update")
-	case specArg == "" && flagNameSet(fs, "m"):
+	case specArg == "" && flagNamesSet(fs, "m", "message"):
 		exitUsage("-m names an update; add SPEC.md")
 	case specArg == "" && edit == (cloud.ProposalEdit{}):
 		exitUsage("add SPEC.md with -m, or -t or -d, to change the proposal")
@@ -196,4 +199,9 @@ func stageSpecPackage(control *cloud.Client, pkg *specPackage) (*cloud.PackageVe
 		return nil, err
 	}
 	return control.StagePackage(pkg.name, staged.Bytes)
+}
+
+// proposeHint is the next step after a direct deploy or apply is refused.
+func proposeHint(specArg string) string {
+	return fmt.Sprintf("telos propose %s -t \"TITLE\"", shellArg(specArg))
 }

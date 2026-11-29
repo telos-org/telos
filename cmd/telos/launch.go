@@ -44,7 +44,8 @@ func cmdLaunch(command, action string, args []string) {
 	message := &messageValue
 	if command == "apply" {
 		force = fs.Bool("force", false, "Deploy even if the current revision has not been snapshotted")
-		message = fs.String("m", "", "Revision message (required)")
+		message = fs.String("message", "", "Revision message (required)")
+		fs.StringVar(message, "m", "", "Same as --message")
 		dryRun = fs.Bool("dry-run", false, "Preview a spec or package without publishing or changing a Goal")
 		includeDiff = fs.Bool("diff", false, "Show spec and skill file diffs for a spec or package")
 	}
@@ -95,7 +96,7 @@ func cmdLaunch(command, action string, args []string) {
 		requireArgCount(fs, 1, "one SPEC.md, PACKAGE, or PROPOSAL")
 		requireIDKind("apply", fs.Arg(0), "SPEC.md or a PROPOSAL", "goal", "proposal")
 		if isProposalID(fs.Arg(0)) {
-			if flagNamesSet(fs, "m", "model", "thinking") {
+			if flagNamesSet(fs, "m", "message", "model", "thinking") {
 				exitUsage("-m, --model, and --thinking apply only to a spec")
 			}
 			if *dryRun || *includeDiff {

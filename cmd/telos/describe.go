@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -297,4 +298,75 @@ func orDash(value string) string {
 		return "-"
 	}
 	return value
+}
+
+// describeProposal shows a proposal's details and reviews. Its changes are
+// its files: telos pull PROPOSAL downloads them.
+func describeProposal(id string, jsonOut bool, contextOverride string) {
+	control := cloudClient(contextOverride)
+	proposal, err := control.GetProposal(id)
+	if err != nil {
+		exitWithError(err)
+	}
+	history, err := control.ProposalHistory(id)
+	if err != nil {
+		exitWithError(err)
+	}
+	reviews := currentReviews(history.Reviews, proposal.UpdateNumber)
+	if jsonOut {
+		printJSON(map[string]any{"proposal": proposal, "reviews": reviews})
+		return
+	}
+	printProposal(os.Stdout, proposal, reviews)
+}
+
+// currentReviews returns each reviewer's standing verdict on the latest
+// update, in the order they first reviewed it.
+func currentReviews(events []cloud.ProposalReview, updateNumber int) []cloud.ProposalReview {
+	var reviews []cloud.ProposalReview
+	for _, event := range events {
+		if event.UpdateNumber != updateNumber {
+			continue
+		}
+		reviews = slices.DeleteFunc(reviews, func(review cloud.ProposalReview) bool {
+			return review.Reviewer.Subject == event.Reviewer.Subject
+		})
+		if event.Verdict != nil {
+			reviews = append(reviews, event)
+		}
+	}
+	return reviews
+}
+
+func printProposal(out io.Writer, proposal *cloud.Proposal, reviews []cloud.ProposalReview) {
+	printSummaryField(out, "Title", proposal.Title)
+	printSummaryField(out, "Status", proposalStatus(proposal.Status))
+	printSummaryField(out, "Goal", fmt.Sprintf("%s (%s)", proposal.GoalName, proposal.Goal))
+	if label, ok := map[string]string{"redeploy": "Redeploys", "restore": "Restores"}[proposal.Action]; ok {
+		printSummaryField(out, label, proposal.SourceRevisionID)
+	}
+	printSummaryField(out, "Updated", ago(proposal.UpdatedAt))
+	if len(reviews) > 0 {
+		fmt.Fprintln(out, "\nReviews")
+		for _, review := range reviews {
+			fmt.Fprintf(out, "  %s  %s\n", review.Reviewer.Label(), *review.Verdict)
+		}
+	}
+}
+
+// proposalStatus capitalizes an API status for people: pending is Pending.
+func proposalStatus(status string) string {
+	if status == "" {
+		return ""
+	}
+	return strings.ToUpper(status[:1]) + status[1:]
+}
+
+// ago says how long ago a Cloud timestamp was, such as "2m ago".
+func ago(timestamp string) string {
+	at, err := time.Parse(time.RFC3339, timestamp)
+	if err != nil {
+		return ""
+	}
+	return formatRelative(time.Since(at)) + " ago"
 }

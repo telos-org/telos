@@ -173,22 +173,23 @@ func TestListShowsCostsOnlyWhenWide(t *testing.T) {
 	}
 
 	wide := captureStdout(t, func() { cmdList([]string{"--wide"}) })
+	// The ID leads each row; the costs end it.
 	rows := map[string][]string{}
 	for _, line := range strings.Split(wide, "\n") {
 		if fields := strings.Fields(line); len(fields) > 0 {
 			rows[fields[0]] = fields
 		}
 	}
-	for name, want := range map[string][]string{
-		"NAME":      {"CLOUD", "INFERENCE", "ID"},
-		"star-tap":  {"$1.25", "$6.50", "goal_telos"},
-		"byok-demo": {"$1.25", "$3.40", "goal_key"},
-		"sub-demo":  {"$0.00", "?", "goal_sub"},
-		"shared":    {"-", "-", "goal_shared"},
+	for id, want := range map[string][]string{
+		"ID":          {"CLOUD", "INFERENCE"},
+		"goal_telos":  {"$1.25", "$6.50"},
+		"goal_key":    {"$1.25", "$3.40"},
+		"goal_sub":    {"$0.00", "?"},
+		"goal_shared": {"-", "-"},
 	} {
-		fields := rows[name]
-		if len(fields) < 3 || strings.Join(fields[len(fields)-3:], " ") != strings.Join(want, " ") {
-			t.Errorf("%s row = %q, want it to end with %q\n%s", name, fields, want, wide)
+		fields := rows[id]
+		if len(fields) < 2 || strings.Join(fields[len(fields)-2:], " ") != strings.Join(want, " ") {
+			t.Errorf("%s row = %q, want it to end with %q\n%s", id, fields, want, wide)
 		}
 	}
 

@@ -70,7 +70,7 @@ func TestApplyDeploysToTheGoalTheSpecNames(t *testing.T) {
 			configureCloudTest(t, server.URL)
 			dir := applyTestSpec(t)
 
-			out, stderr, err := applyTestProcess(t, dir, "apply", "SPEC.md", "-m", "Send on Mondays")
+			out, stderr, err := applyTestProcess(t, dir, "apply", "SPEC.md", "--message", "Send on Mondays")
 			if err != nil || !strings.HasPrefix(out, tt.want+"\n") {
 				t.Fatalf("err=%v stdout=%q stderr=%q, want %q", err, out, stderr, tt.want)
 			}

@@ -64,7 +64,12 @@ func TestCommentAnchorsToALineOrFieldItQuotes(t *testing.T) {
 				},
 			})
 
-			out := captureStdout(t, func() { cmdComment(append(tt.args, "-m", "Send it on Mondays.")) })
+			// The whole-proposal comment takes the long form of -m.
+			message := "-m"
+			if tt.name == "whole proposal" {
+				message = "--message"
+			}
+			out := captureStdout(t, func() { cmdComment(append(tt.args, message, "Send it on Mondays.")) })
 			if out != tt.want {
 				t.Fatalf("output = %q, want %q", out, tt.want)
 			}
