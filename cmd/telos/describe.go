@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -160,7 +161,7 @@ func printCloudSessionDescriptionForContext(
 	printSummaryField(out, "Name", session.Name)
 	printSummaryField(out, "Status", cloudSessionDisplayStatus(session))
 	printSummaryField(out, "Goal", session.ID)
-	printSummaryField(out, "Revision", shortRevision(session.PackageDigest))
+	printSummaryField(out, "Revision", revisionNumber(session))
 	printCloudInferenceSummary(out, session)
 	if contextName != "" {
 		printSummaryField(out, "Context", contextName)
@@ -212,14 +213,13 @@ func cloudSessionDisplayStatus(session cloud.SessionRecord) string {
 	return session.State
 }
 
-// shortRevision abbreviates a sha256 package digest to its first 12 hex
-// digits for human output. --json keeps the full digest.
-func shortRevision(digest string) string {
-	hex, ok := strings.CutPrefix(digest, "sha256:")
-	if !ok || len(hex) <= 12 {
-		return digest
+// revisionNumber is the Goal's current revision as people read it: its
+// number in the Goal's history. --json also has the package digest.
+func revisionNumber(session cloud.SessionRecord) string {
+	if session.CurrentRevisionSequence == 0 {
+		return ""
 	}
-	return "sha256:" + hex[:12]
+	return strconv.Itoa(session.CurrentRevisionSequence)
 }
 
 // cloudSessionModel names a Goal's model the way --model selects it:

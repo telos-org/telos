@@ -96,7 +96,7 @@ accepted "Support removing books" for reading-list
 Status    working
 Goal      g_c7d2f0a4e8
 Package   @alice/reading-list:0.2.1
-Revision  sha256:8c41d07a2e5f
+Revision  3
 Model     telos/default
 Thinking  medium
 Context   personal

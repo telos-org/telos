@@ -90,7 +90,7 @@ $ telos describe g_c7d2f0a4e8
 Name      reading-list
 Status    ready
 Goal      g_c7d2f0a4e8
-Revision  sha256:8f21c47a91ee
+Revision  1
 Model     telos/default
 Thinking  medium
 Context   personal

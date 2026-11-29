@@ -491,7 +491,7 @@ func printCloudSessionReceiptForContext(
 	printSummaryField(out, "Status", cloudSessionDisplayStatus(*session))
 	printSummaryField(out, "Goal", session.ID)
 	printApplyPackage(out, currentRef, session.PackageRef)
-	printSummaryField(out, "Revision", shortRevision(session.PackageDigest))
+	printSummaryField(out, "Revision", revisionNumber(*session))
 	printCloudInferenceSummary(out, *session)
 	if contextName != "" {
 		printSummaryField(out, "Context", contextName)

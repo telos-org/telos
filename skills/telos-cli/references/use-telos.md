@@ -116,7 +116,7 @@ Created reading-list
 Status    working
 Goal      g_c7d2f0a4e8
 Package   @alice/reading-list:0.1.0
-Revision  sha256:8f21c47a91ee
+Revision  1
 Model     telos/default
 Thinking  medium
 Context   personal
@@ -212,7 +212,7 @@ $ telos describe g_c7d2f0a4e8
 Name      reading-list
 Status    ready
 Goal      g_c7d2f0a4e8
-Revision  sha256:8f21c47a91ee
+Revision  1
 Model     telos/default
 Thinking  medium
 Context   personal
@@ -256,7 +256,7 @@ Updated reading-list
 Status    working
 Goal      g_c7d2f0a4e8
 Package   @alice/reading-list:0.1.0 -> @alice/reading-list:0.2.0
-Revision  sha256:3211e85fe81b
+Revision  2
 Model     telos/default
 Thinking  medium
 Context   personal

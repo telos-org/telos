@@ -89,6 +89,9 @@ type SessionRecord struct {
 	Inference         *InferenceSummary `json:"inference,omitempty"`
 	Billing           *GoalBilling      `json:"billing,omitempty"`
 	AccessSource      string            `json:"access_source,omitempty"`
+	// CurrentRevisionSequence numbers the current revision in the Goal's
+	// history: 1, 2, 3…
+	CurrentRevisionSequence int `json:"current_revision_sequence,omitempty"`
 	// CanDeploy is whether the viewer may deploy a spec directly, rather than
 	// propose it.
 	CanDeploy bool `json:"can_deploy"`

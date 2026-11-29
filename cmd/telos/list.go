@@ -267,7 +267,7 @@ func listCloudSessions(contextOverride string, jsonOut bool, limit int, wide boo
 				session.ID,
 				session.Name,
 				cloudSessionStatusCell(session),
-				shortRevision(session.PackageDigest),
+				orDash(revisionNumber(session)),
 				serviceURL,
 				cloudSpend,
 				inference,

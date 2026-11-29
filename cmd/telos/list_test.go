@@ -81,16 +81,17 @@ func TestCmdListShowsCloudSessionsForConfiguredCloud(t *testing.T) {
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"deployments": []map[string]any{{
-				"id":             "sess_123",
-				"name":           "auth",
-				"state":          "healthy",
-				"status":         "ready",
-				"package_ref":    "@telos/auth:1.0.0",
-				"package_digest": "sha256:8f21c47a91ee1438e724bdb55edc81af864db782c29dfb10870e8cdb304f6e1a",
-				"service_url":    "https://auth.example.com",
-				"dashboard_url":  "https://dashboard.example.com",
-				"created_at":     "then",
-				"updated_at":     "now",
+				"id":                        "sess_123",
+				"name":                      "auth",
+				"state":                     "healthy",
+				"status":                    "ready",
+				"package_ref":               "@telos/auth:1.0.0",
+				"package_digest":            "sha256:8f21c47a91ee1438e724bdb55edc81af864db782c29dfb10870e8cdb304f6e1a",
+				"current_revision_sequence": 3,
+				"service_url":               "https://auth.example.com",
+				"dashboard_url":             "https://dashboard.example.com",
+				"created_at":                "then",
+				"updated_at":                "now",
 			}},
 		})
 	}))
@@ -129,7 +130,7 @@ func TestCmdListShowsCloudSessionsForConfiguredCloud(t *testing.T) {
 		"ID",
 		"auth",
 		"ready",
-		"sha256:8f21c47a91ee ",
+		"  3  ",
 		"https://auth.example.com",
 		"sess_123",
 	} {
@@ -246,6 +247,7 @@ func TestPrintCloudSessionDescriptionShowsProductSurfaces(t *testing.T) {
 		CreatedAt:     "then",
 		UpdatedAt:     "now",
 	}
+	session.CurrentRevisionSequence = 3
 
 	var out bytes.Buffer
 	printCloudSessionDescription(&out, session)
@@ -254,7 +256,7 @@ func TestPrintCloudSessionDescriptionShowsProductSurfaces(t *testing.T) {
 		"Name      auth",
 		"Status    ready",
 		"Goal      sess_123",
-		"Revision  sha256:8f21c47a91ee\n",
+		"Revision  3\n",
 		"Service   https://auth.example.com",
 	} {
 		if !strings.Contains(text, want) {
@@ -285,6 +287,7 @@ func TestPrintCloudSessionReceiptShowsNextUsefulAction(t *testing.T) {
 		ServiceURL:    &serviceURL,
 		DashboardURL:  &dashboardURL,
 	}
+	session.CurrentRevisionSequence = 3
 
 	var out bytes.Buffer
 	printCloudSessionReceiptForContext(&out, "created", session, "personal", "", "")
@@ -294,7 +297,7 @@ func TestPrintCloudSessionReceiptShowsNextUsefulAction(t *testing.T) {
 		"Status    working",
 		"Goal      sess_123",
 		"Package   @telos/auth:1.0.0",
-		"Revision  sha256:8f21c47a91ee\n",
+		"Revision  3\n",
 		"Context   personal",
 		"Service   https://auth.example.com",
 		"Logs      telos logs sess_123\n",
@@ -328,6 +331,7 @@ func TestPrintCloudSessionDescriptionOmitsUnavailableSurfaces(t *testing.T) {
 		CreatedAt:     "then",
 		UpdatedAt:     "now",
 	}
+	session.CurrentRevisionSequence = 2
 
 	var out bytes.Buffer
 	printCloudSessionDescription(&out, session)
@@ -335,7 +339,7 @@ func TestPrintCloudSessionDescriptionOmitsUnavailableSurfaces(t *testing.T) {
 	for _, want := range []string{
 		"Status    deploying",
 		"Goal      sess_123",
-		"Revision  sha256:abc",
+		"Revision  2\n",
 	} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("cloud session description missing %q:\n%s", want, text)
