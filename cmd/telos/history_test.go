@@ -42,10 +42,10 @@ func TestHistoryListsChangesNewestFirstAndMarksTheCurrentOne(t *testing.T) {
 	})
 	out := captureStdout(t, func() { cmdHistory([]string{"g_c7d2f0a4e8"}) })
 	want := "" +
-		"PACKAGE                     DATE              AUTHOR  MESSAGE\n" +
-		"@acme/reading-list:1.0.0 *  2026-11-03 09:30  Alex    Go back to 1.0.0\n" +
-		"@acme/reading-list:1.1.0    2026-11-02 09:30  Sam     Add a weekly digest\n" +
-		"@acme/reading-list:1.0.0    2026-11-01 09:30  Alex    Deploy v1.0.0\n" +
+		"VERSION  DATE              AUTHOR  MESSAGE\n" +
+		"1.0.0 *  2026-11-03 09:30  Alex    Go back to 1.0.0\n" +
+		"1.1.0    2026-11-02 09:30  Sam     Add a weekly digest\n" +
+		"1.0.0    2026-11-01 09:30  Alex    Deploy v1.0.0\n" +
 		"\n* Current\n"
 	if out != want {
 		t.Fatalf("history output:\n%s\nwant:\n%s", out, want)
@@ -67,7 +67,7 @@ func TestHistoryLimitStopsAtTheNewestChangesAndPointsToTheRest(t *testing.T) {
 	})
 	out := captureStdout(t, func() { cmdHistory([]string{"g_c7d2f0a4e8", "--limit", "1"}) })
 	for _, want := range []string{
-		"@acme/reading-list:1.1.0  2026-11-02 09:30  Sam     Line one line two [31m\n",
+		"1.1.0    2026-11-02 09:30  Sam     Line one line two [31m\n",
 		"\nOlder changes: telos history g_c7d2f0a4e8 --all\n",
 	} {
 		if !strings.Contains(out, want) {
@@ -148,6 +148,18 @@ func TestHistoryNamesAMissingGoal(t *testing.T) {
 	_, stderr, err := inferenceCLIProcess(t, "history", "g_missing")
 	if want := "error: Goal g_missing not found in personal\n"; err == nil || stderr != want {
 		t.Fatalf("err=%v stderr=%q, want %q", err, stderr, want)
+	}
+}
+
+func TestHistoryVersionFallsBackToTheWholeReference(t *testing.T) {
+	for ref, want := range map[string]string{
+		"@acme/reading-list:1.2.3": "1.2.3",
+		"example":                  "example",
+		"":                         "-",
+	} {
+		if got := historyVersion(ref); got != want {
+			t.Errorf("historyVersion(%q) = %q, want %q", ref, got, want)
+		}
 	}
 }
 

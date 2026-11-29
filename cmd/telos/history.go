@@ -101,15 +101,15 @@ func printGoalHistory(out io.Writer, history *goalHistory, goalID, contextName s
 		return
 	}
 	w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(w, "PACKAGE\tDATE\tAUTHOR\tMESSAGE")
+	fmt.Fprintln(w, "VERSION\tDATE\tAUTHOR\tMESSAGE")
 	hasCurrent := false
 	for _, change := range history.Changes {
-		ref := historyText(change.PackageRef)
+		version := historyVersion(change.PackageRef)
 		if change.ID == history.CurrentRevisionID {
-			ref += " *"
+			version += " *"
 			hasCurrent = true
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", ref, historyTime(change.CommittedAt), historyAuthor(change), historyText(change.Message))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", version, historyTime(change.CommittedAt), historyAuthor(change), historyText(change.Message))
 	}
 	_ = w.Flush()
 	if hasCurrent {
@@ -122,6 +122,16 @@ func printGoalHistory(out io.Writer, history *goalHistory, goalID, contextName s
 		}
 		fmt.Fprintf(out, "\nOlder changes: %s --all\n", command)
 	}
+}
+
+// historyVersion shows the version from a package reference such as
+// @alice/reading-list:0.1.0. Every change in a Goal's history is the same
+// package, so the rest of the reference repeats on every row.
+func historyVersion(ref string) string {
+	if reference, err := parsePackageReference(ref); err == nil {
+		return historyText(reference.version)
+	}
+	return orDash(historyText(ref))
 }
 
 func historyTime(value string) string {
