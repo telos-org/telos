@@ -110,7 +110,10 @@ telos apply SPEC.md -m "Record who added each book"
 To let your team review a change first, propose it instead:
 
 ```bash
-telos propose SPEC.md -t "Record who added each book"
+telos propose SPEC.md -t "Record who added each book"      # open a proposal
+telos comment p_3f9a2b7c -m "Why a new field?" --line 12   # comment on a line
+telos review p_3f9a2b7c --approved                         # approve (owners and admins)
+telos apply p_3f9a2b7c                                     # apply the approved proposal
 ```
 
 Deleting a Goal removes its environment and can't be undone:

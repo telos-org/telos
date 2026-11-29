@@ -141,8 +141,8 @@ For a one-line overview of all running Goals:
 
 ```console
 $ telos list
-NAME          STATUS   ID
-reading-list  working  g_c7d2f0a4e8
+ID            NAME          STATUS
+g_c7d2f0a4e8  reading-list  working
 ```
 
 For a description of a specific Goal, run `telos describe g_c7d2f0a4e8`.
@@ -186,8 +186,8 @@ For a blocked or retrying Goal, `telos list` also shows the reason:
 
 ```console
 $ telos list
-NAME          STATUS                        ID
-reading-list  blocked (SPEC_UNSATISFIABLE)  g_c7d2f0a4e8
+ID            NAME          STATUS
+g_c7d2f0a4e8  reading-list  blocked (SPEC_UNSATISFIABLE)
 ```
 
 | Reason | Status | Meaning | What to do |
@@ -263,6 +263,8 @@ Context   personal
 Service   https://reading-list-c7d2f0a4e8.usetelos.ai
 Logs      telos logs g_c7d2f0a4e8
 ```
+
+This applies the update in place, and Telos begins reconciling toward the new desired state. Continue to monitor status from `working` to `ready`, then exercise the updated API behavior.
 
 `-m "MSG"` describes the revision and is required.
 

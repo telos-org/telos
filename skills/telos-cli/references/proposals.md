@@ -1,8 +1,12 @@
 ---
 title: Proposals
-description: Propose changes to a team's Goals, then review, comment on, and apply them.
+description: Collaborate on your team's Goals with Proposals.
 group: Platform
 ---
+
+Proposals are a first-class way to collaborate on changes to your Goals with your team.
+
+## Open a proposal
 
 Instead of deploying a change directly, you can propose it for your team to review it first:
 
@@ -13,7 +17,7 @@ View: https://usetelos.ai/…
 To update it: telos propose SPEC.md --onto p_3f9a2b7c -m "MSG"
 ```
 
-`telos describe p_3f9a2b7c` shows the proposal's status, reviews, and changes.
+`telos describe p_3f9a2b7c` shows the proposal's status and reviews. To see its files, run `telos pull p_3f9a2b7c`.
 
 ```console
 $ telos describe p_3f9a2b7c
@@ -21,13 +25,11 @@ Title     Let readers remove books
 Status    Pending
 Goal      reading-list (g_c7d2f0a4e8)
 Updated   2m ago
-
-SPEC.md
-  11  11    - `GET /books` returns the current list.
-      12  + - `DELETE /books/{id}` removes a title.
 ```
 
-To comment on a proposal, run `telos comment` with the proposal's ID and `-m`. To comment on a specific line, pass its number with `--line`, and `--old` for a line the proposal removes. To comment on a frontmatter field instead, such as `interval` or `network`, use `--field`:
+## Comment
+
+To comment on a proposal, run `telos comment` with the proposal's ID and `-m`. To comment on a specific line, pass its number in the proposal's files with `--line`, and `--old` for a line the proposal removes. To comment on a frontmatter field instead, such as `interval` or `network`, use `--field`:
 
 ```console
 $ telos comment p_3f9a2b7c -m "Looks good overall"
@@ -59,7 +61,9 @@ $ telos comment c_4d7a1f0e delete
 deleted c_4d7a1f0e
 ```
 
-To change a proposal, run `telos propose` with `--onto` and the proposal's ID. Pass a spec and `-m` to add an update, `-t` to rename the proposal, or `-d` to change its description. A new update resets its reviews:
+## Update a proposal
+
+To change a proposal, run `telos propose` with `--onto` and the proposal's ID. Pass a spec and `--message` (or `-m`) to add an update, `--title` (`-t`) to retitle the proposal, or `--description` (`-d`) to change the description. A new update resets its reviews:
 
 ```console
 $ telos propose SPEC.md --onto p_3f9a2b7c -m "Only let readers remove books they added"
@@ -72,12 +76,16 @@ $ telos propose --onto p_3f9a2b7c -d "Adds an endpoint for removing books from t
 updated p_3f9a2b7c
 ```
 
+## Review
+
 Workspace owners and admins can review the latest update of other members' proposals with `--approved` or `--blocked`, or clear their review with `--none`:
 
 ```console
 $ telos review p_3f9a2b7c --approved
 approved "Support removing books"
 ```
+
+## Apply
 
 On a Goal that requires proposals, a member can apply a proposal only after an owner or admin approves its latest update. Nobody can apply a proposal while a reviewer blocks it. To apply a proposal, apply it by its ID:
 
@@ -96,14 +104,18 @@ Service   https://reading-list-c7d2f0a4e8.usetelos.ai
 Logs      telos logs g_c7d2f0a4e8
 ```
 
-When the Goal changes, all open proposals become stale. A stale proposal can't be updated or applied. To start over, run `telos pull` on the Goal, redo your changes, and propose again. To close a proposal, run `telos delete p_3f9a2b7c`.
+## Stale and closed proposals
+
+When the Goal changes, all open proposals become stale. A stale proposal can't be updated or applied. To start over, run `telos pull` on the Goal, redo your changes, and propose again. To close a proposal, run `telos delete p_3f9a2b7c`. Closing doesn't delete it: it stays listed as Closed.
+
+## Find proposals and comments
 
 To find proposals and comments, run `telos list` with `--filter`:
 
 ```console
 $ telos list proposals --filter goal=g_c7d2f0a4e8
-TITLE                   STATUS   UPDATED  ID
-Support removing books  Applied  2m ago   p_3f9a2b7c
+ID          TITLE                   STATUS   UPDATED
+p_3f9a2b7c  Support removing books  Applied  2m ago
 
 $ telos list comments --filter proposal=p_3f9a2b7c,status=open
 ID          AUTHOR             ON               REPLIES
@@ -116,5 +128,7 @@ c_4d7a1f0e  admin@example.com  SPEC.md line 12  1
 | `comments` | `goal` or `proposal`, `status` (`open` or `resolved`), `author` (`me` or an email address) |
 
 To match more than one statuses, repeat `status`, like `--filter status=closed,status=stale`.
+
+## Pull a proposal
 
 `telos pull p_3f9a2b7c` downloads the Goal's spec and skills as they would be with the proposal applied, into `./p_3f9a2b7c/`.
