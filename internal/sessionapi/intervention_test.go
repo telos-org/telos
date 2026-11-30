@@ -370,42 +370,83 @@ func TestExecStopsTheCommandAtItsLimits(t *testing.T) {
 	})
 }
 
-// A command can outlive a crashed telosd, even one that clears its
-// environment. Until it stops, the goal cannot resume; recovery stops it.
+// A command can outlive a crashed telosd: one that clears its environment,
+// one whose child closed the lock file, as Python's subprocess does, and one
+// whose first process exits after the crash and leaves that child. Until
+// they stop, the goal cannot resume; recovery stops them, children included.
 func TestACommandThatOutlivesACrashedTelosdKeepsTheGoalPaused(t *testing.T) {
-	srv, store, id := newPausedGoal(t)
-	crashing := exec.Command(os.Args[0], "-test.run=^TestHelperTelosdRunningACommand$")
-	crashing.Env = append(os.Environ(), "TELOS_TEST_ROOT="+store.Root, "TELOS_TEST_SESSION="+id)
-	if err := crashing.Start(); err != nil {
-		t.Fatal(err)
-	}
-	started := filepath.Join(store.Root, id, "workspace", "started")
-	waitFor(t, "the command to start", func() bool { _, err := os.Stat(started); return err == nil })
-	var pid int
-	if text, err := os.ReadFile(started); err != nil || func() error { _, err := fmt.Sscan(string(text), &pid); return err }() != nil {
-		t.Fatalf("command pid %q: %v", text, err)
-	}
-	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
-	_ = crashing.Process.Kill()
-	_ = crashing.Wait()
+	writer := `/bin/sh -c 'exec 3>&-; echo $$ > child; while :; do echo x >> out; sleep 0.05; done' & `
+	for _, tc := range []struct {
+		name         string
+		argv         []string
+		child, exits bool
+	}{
+		{"it clears its environment", []string{"env", "-i", "/bin/sh", "-c", "echo $$ > started; exec /bin/sleep 60"}, false, false},
+		{"its child closed the lock file", []string{"/bin/sh", "-c", "echo $$ > started; " + writer + "wait"}, true, false},
+		{"its first process exited", []string{"/bin/sh", "-c", "echo $$ > started; " + writer + "while [ ! -e release ]; do sleep 0.05; done"}, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := os.Stat("/proc/self/fd")
+			linux := err == nil // recovery, and the boot a group was recorded in, need Linux
+			if tc.exits && !linux {
+				t.Skip("telosd finds what is left of this command by its recorded process group, on Linux")
+			}
+			srv, store, id := newPausedGoal(t)
+			workspace := filepath.Join(store.Root, id, "workspace")
+			argv, _ := json.Marshal(tc.argv)
+			crashing := exec.Command(os.Args[0], "-test.run=^TestHelperTelosdRunningACommand$")
+			crashing.Env = append(os.Environ(), "TELOS_TEST_ROOT="+store.Root, "TELOS_TEST_SESSION="+id, "TELOS_TEST_ARGV="+string(argv))
+			if err := crashing.Start(); err != nil {
+				t.Fatal(err)
+			}
+			group := readPID(t, filepath.Join(workspace, "started"))
+			t.Cleanup(func() { _ = syscall.Kill(-group, syscall.SIGKILL) })
+			child := 0
+			if tc.child {
+				child = readPID(t, filepath.Join(workspace, "child"))
+			}
+			_ = crashing.Process.Kill()
+			_ = crashing.Wait()
+			if tc.exits {
+				if err := os.WriteFile(filepath.Join(workspace, "release"), nil, 0o644); err != nil {
+					t.Fatal(err)
+				}
+				waitFor(t, "the command's first process to exit", func() bool { return errors.Is(syscall.Kill(group, 0), syscall.ESRCH) })
+			}
 
-	// This telosd never ran the command, as one restarted after the crash.
-	resume := `{"pause_id":"p1","message":"Done.","operator":"ada@example.com"}`
-	if code, body := operatorCall(t, srv, "POST", "/api/sessions/"+id+"/resume", resume); code != http.StatusConflict {
-		t.Fatalf("resume while the command runs = %d %s, want 409", code, body)
+			// This telosd never ran the command, as one restarted after the crash.
+			resume := `{"pause_id":"p1","message":"Done.","operator":"ada@example.com"}`
+			if code, body := operatorCall(t, srv, "POST", "/api/sessions/"+id+"/resume", resume); code != http.StatusConflict {
+				t.Fatalf("resume while the command runs = %d %s, want 409", code, body)
+			}
+			if !linux {
+				return
+			}
+			if err := store.RecoverCommands(); err != nil {
+				t.Fatal(err)
+			}
+			if child != 0 && !errors.Is(syscall.Kill(child, 0), syscall.ESRCH) {
+				t.Fatal("the command's child still runs after recovery")
+			}
+			if code, body := operatorCall(t, srv, "POST", "/api/sessions/"+id+"/resume", resume); code != http.StatusOK {
+				t.Fatalf("resume after recovery = %d %s", code, body)
+			}
+			if note := lastNote(t, store, id); !strings.Contains(note, "outcome is unknown, since telosd lost track of them: cmd-lost.") {
+				t.Fatalf("the resume note lacks the lost command:\n%s", note)
+			}
+		})
 	}
-	if _, err := os.Stat("/proc/self/fd"); err != nil {
-		return // recovery finds the command's processes through /proc
-	}
-	if err := store.RecoverCommands(); err != nil {
-		t.Fatal(err)
-	}
-	if code, body := operatorCall(t, srv, "POST", "/api/sessions/"+id+"/resume", resume); code != http.StatusOK {
-		t.Fatalf("resume after recovery = %d %s", code, body)
-	}
-	if note := lastNote(t, store, id); !strings.Contains(note, "outcome is unknown, since telosd lost track of them: cmd-lost.") {
-		t.Fatalf("the resume note lacks the lost command:\n%s", note)
-	}
+}
+
+// readPID waits for a command to write its process ID to path.
+func readPID(t *testing.T, path string) (pid int) {
+	t.Helper()
+	waitFor(t, filepath.Base(path)+" to be written", func() bool {
+		text, _ := os.ReadFile(path)
+		_, err := fmt.Sscan(string(text), &pid)
+		return err == nil
+	})
+	return pid
 }
 
 // TestHelperTelosdRunningACommand is the telosd that
@@ -416,9 +457,12 @@ func TestHelperTelosdRunningACommand(t *testing.T) {
 	if root == "" {
 		t.Skip("run by TestACommandThatOutlivesACrashedTelosdKeepsTheGoalPaused")
 	}
+	var argv []string
+	if err := json.Unmarshal([]byte(os.Getenv("TELOS_TEST_ARGV")), &argv); err != nil {
+		t.Fatal(err)
+	}
 	_, err := sessionapi.NewFileStore(root, sessionapi.RuntimeCloud).Exec(context.Background(), os.Getenv("TELOS_TEST_SESSION"), sessionapi.ExecRequest{
-		ID: "cmd-lost", PauseID: "p1", Operator: "ada@example.com", TimeoutS: 120,
-		Argv: []string{"env", "-i", "/bin/sh", "-c", "echo $$ > started; exec /bin/sleep 60"},
+		ID: "cmd-lost", PauseID: "p1", Operator: "ada@example.com", TimeoutS: 120, Argv: argv,
 	})
 	t.Fatalf("the command ended before telosd was killed: %v", err)
 }

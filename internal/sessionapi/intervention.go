@@ -95,7 +95,7 @@ func (fs *FileStore) Pause(id string, paused bool, note Note) (*Session, error) 
 		case in.PauseID == note.PauseID:
 		case note.PauseID < in.PauseID: // Cloud's pause IDs are the times it paused
 			return refusal{ErrConflict, "A newer pause is open. Pause the goal again."}
-		case commandsRunning(fs.sessionDir(id)):
+		case commandsRunning(fs.sessionDir(id), in):
 			return refusal{ErrConflict, "A command from an earlier pause is still running. Wait for it to finish, then pause again."}
 		default:
 			// A newer pause takes over a window Cloud no longer knows, such
@@ -121,7 +121,7 @@ func (fs *FileStore) Resume(id string, note Note) (*Session, error) {
 			if note.PauseID != in.PauseID {
 				return refusal{ErrConflict, "This goal was paused again. Resume the latest pause."}
 			}
-			if commandsRunning(fs.sessionDir(id)) {
+			if commandsRunning(fs.sessionDir(id), in) {
 				return refusal{ErrConflict, "A command is still running. Wait for it to finish, then resume."}
 			}
 			settleLost(in)

@@ -108,7 +108,13 @@ func (fs *FileStore) Exec(ctx context.Context, id string, req ExecRequest) (*Exe
 	// Released once the command is settled. A process it left running on
 	// purpose keeps the file, not the hold, as agents' services do.
 	defer syscall.Flock(int(hold.Fd()), syscall.LOCK_UN)
-	result := runCommand(ctx, hold, req.Argv, filepath.Join(fs.sessionDir(id), "workspace"), stdin)
+	started := func(group int) {
+		record := func(c *ExecCommand) { c.Group, c.Boot = group, bootID() }
+		if _, err := fs.mutateRoot(id, func(m *Manifest) error { return setCommand(m, command.ID, record) }); err != nil {
+			log.Printf("record the process group of command %s: %v", command.ID, err)
+		}
+	}
+	result := runCommand(ctx, hold, started, req.Argv, filepath.Join(fs.sessionDir(id), "workspace"), stdin)
 
 	// The result is written before the outcome, under the manifest lock, so
 	// a resume note that counts the command finds it. It is encoded first,
@@ -192,16 +198,33 @@ func (fs *FileStore) stopCommands(rootID string) {
 }
 
 // RecoverCommands stops what remains of the commands a previous telosd left
-// running: the processes that hold a root session's exec.lock. Resume settles
-// them as unknown, and refuses while any still holds it.
+// running, whole process groups: those of the processes that hold a root
+// session's exec.lock, and those recorded for its unsettled commands. Once
+// they are gone, it settles the commands as unknown. Resume refuses while
+// any process of theirs is left.
 func (fs *FileStore) RecoverCommands() error {
 	entries, err := os.ReadDir(fs.Root)
 	if err != nil {
 		return err
 	}
 	for _, entry := range entries {
-		if dir := fs.sessionDir(entry.Name()); commandsRunning(dir) {
-			stopHolders(commandsLock(dir))
+		dir := fs.sessionDir(entry.Name())
+		m, err := ReadManifest(filepath.Join(dir, "session.json"))
+		if err != nil || m.Intervention == nil {
+			continue
+		}
+		groups := lostGroups(m.Intervention)
+		if commandsLocked(dir) {
+			groups = append(groups, holderGroups(commandsLock(dir))...)
+		}
+		stopGroups(groups)
+		if _, err := fs.mutateRoot(entry.Name(), func(m *Manifest) error {
+			if in := m.Intervention; in != nil && !commandsRunning(dir, in) {
+				settleLost(in)
+			}
+			return nil
+		}); err != nil {
+			log.Printf("settle the lost commands of session %s: %v", entry.Name(), err)
 		}
 	}
 	return nil
@@ -241,33 +264,41 @@ func settleLost(in *Intervention) {
 	}
 }
 
-// stopHolders ends the processes, other than telosd, that hold the file at
-// path open, where /proc lists them, as on the Linux machines Cloud runs goals
-// on: SIGTERM, then SIGKILL after execStopGrace.
-func stopHolders(path string) {
+// holderGroups returns the process groups, other than telosd's, of the
+// processes that hold the file at path open, where /proc lists them, as on
+// the Linux machines Cloud runs goals on.
+func holderGroups(path string) (groups []int) {
 	file, err := os.Stat(path)
 	if err != nil {
-		return
+		return nil
 	}
-	signal := func(sig syscall.Signal) (found bool) {
-		procs, _ := os.ReadDir("/proc")
-		for _, proc := range procs {
-			pid, err := strconv.Atoi(proc.Name())
-			if err == nil && pid != os.Getpid() && holds(pid, file) {
-				found = syscall.Kill(pid, sig) == nil || found
-			}
+	procs, _ := os.ReadDir("/proc")
+	for _, proc := range procs {
+		pid, err := strconv.Atoi(proc.Name())
+		if err != nil || pid == os.Getpid() || !holds(pid, file) {
+			continue
 		}
-		return found
-	}
-	if !signal(syscall.SIGTERM) {
-		return
-	}
-	for deadline := time.Now().Add(execStopGrace); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
-		if !signal(0) {
-			return
+		if group, err := syscall.Getpgid(pid); err == nil && group != syscall.Getpgrp() && !slices.Contains(groups, group) {
+			groups = append(groups, group)
 		}
 	}
-	signal(syscall.SIGKILL)
+	return groups
+}
+
+// stopGroups ends every process in the groups: SIGTERM, then SIGKILL from
+// execStopGrace on, until none is left or twice execStopGrace has passed.
+func stopGroups(groups []int) {
+	signal := func(sig syscall.Signal) {
+		for _, group := range groups {
+			_ = syscall.Kill(-group, sig)
+		}
+	}
+	signal(syscall.SIGTERM)
+	for began := time.Now(); time.Since(began) < 2*execStopGrace && slices.ContainsFunc(groups, groupAlive); time.Sleep(100 * time.Millisecond) {
+		if time.Since(began) >= execStopGrace {
+			signal(syscall.SIGKILL)
+		}
+	}
 }
 
 // holds reports whether process pid has file open.
@@ -313,11 +344,11 @@ func execLogPath(m *Manifest) (string, error) {
 
 // runCommand runs argv directly, with no shell, in its own process group,
 // with the environment of telosd less its operator token, and hold as file
-// descriptor 3. When ctx is done, the group gets SIGTERM, then SIGKILL after
+// descriptor 3. Once it starts, started gets its process group. When ctx is done, the group gets SIGTERM, then SIGKILL after
 // execStopGrace. When the command exits, anything left in its group is
 // killed. A program that left the group on purpose may still hold the output
 // open: after execStopGrace, runCommand stops reading it.
-func runCommand(ctx context.Context, hold *os.File, argv []string, dir string, stdin []byte) ExecResponse {
+func runCommand(ctx context.Context, hold *os.File, started func(group int), argv []string, dir string, stdin []byte) ExecResponse {
 	began := time.Now()
 	var streams [2]*outputPipe // stdout, stderr
 	for i := range streams {
@@ -348,6 +379,7 @@ func runCommand(ctx context.Context, hold *os.File, argv []string, dir string, s
 		pipe.w.Close() // the command holds its own copy
 	}
 	if startErr == nil {
+		started(cmd.Process.Pid)
 		_ = cmd.Wait()
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 	}

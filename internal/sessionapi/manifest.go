@@ -66,6 +66,11 @@ type ExecCommand struct {
 	ID         string `json:"id"`
 	AdmittedAt string `json:"admitted_at"`
 	Outcome    string `json:"outcome,omitempty"`
+	// Group is the command's process group, and Boot the boot of the machine
+	// it started in, so a telosd that lost the command can still find what
+	// is left of it.
+	Group int    `json:"group,omitempty"`
+	Boot  string `json:"boot,omitempty"`
 }
 
 // AgentNote is a note for the agents, kept until every role in Unread has
