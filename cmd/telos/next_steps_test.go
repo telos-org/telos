@@ -87,7 +87,7 @@ func TestPauseAndResumeCallCloudAndReportTheGoal(t *testing.T) {
 func TestApplyAndDryRunNameAMissingSpec(t *testing.T) {
 	for _, mode := range []string{"apply", "dry run"} {
 		t.Run(mode, func(t *testing.T) {
-			args := []string{"-test.run=^TestInferenceCLIProcess$", "--", "apply", "missing.md"}
+			args := []string{"-test.run=^TestInferenceCLIProcess$", "--", "apply", "missing.md", "-m", "Test"}
 			if mode == "dry run" {
 				args = append(args, "--dry-run")
 			}

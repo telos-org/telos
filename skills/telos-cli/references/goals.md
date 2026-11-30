@@ -4,7 +4,7 @@ description: "An overview of the framework behind Telos: the goal specification,
 group: Platform
 ---
 
-A Telos program is a goal specification. Applying it creates a Goal, a persistent object with an ID, a status, a cloud environment, and logs. You can update a Goal in place with `telos apply SPEC.md --goal <ID>`.
+A Telos program is a goal specification. Applying it creates or updates a Goal, a persistent object with an ID, a status, a cloud environment, and logs.
 
 Telos has four primitives. The goal specification is the core, and the other three build on it:
 
@@ -143,4 +143,4 @@ Digest    sha256:b474a99a2705e23cf905a484ec6d14ef58b56bbe62e9292783466ec363b5072
 Path      how-to-fish
 ```
 
-If you've programmed in C before, this shape will feel familiar. A `SPEC.md` and the skills it loads are like `main.c` and the libraries it links. Skill packages are those libraries, and spec packages are the binaries. You can apply a spec package directly by its ref, like running a binary: `telos apply @alice/undersea-survival:0.1.0`.
+If you've programmed in C before, this shape will feel familiar. A `SPEC.md` and the skills it loads are like `main.c` and the libraries it links. Skill packages are those libraries, and spec packages are the binaries. You can apply a spec package directly by its ref, like running a binary: `telos apply @alice/undersea-survival:0.1.0 -m "MSG"`.
