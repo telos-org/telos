@@ -45,9 +45,6 @@ type Manifest struct {
 	// until Resume hands off to the agents. It holds the agents on its own,
 	// so lifting Paused never ends it.
 	Intervention *Intervention `json:"intervention,omitempty"`
-	// AgentNotes are people's pause and resume notes that an agent role has
-	// not yet been given.
-	AgentNotes []AgentNote `json:"agent_notes,omitempty"`
 }
 
 // Intervention is one pause window. PauseID is Cloud's name for it.
@@ -71,14 +68,6 @@ type ExecCommand struct {
 	// is left of it.
 	Group int    `json:"group,omitempty"`
 	Boot  string `json:"boot,omitempty"`
-}
-
-// AgentNote is a note for the agents, kept until every role in Unread has
-// had a turn with it.
-type AgentNote struct {
-	ID     string   `json:"id"`
-	Text   string   `json:"text"`
-	Unread []string `json:"unread"`
 }
 
 // IssueStatus says whether an Issue stops agents (blocked) or not (retrying).

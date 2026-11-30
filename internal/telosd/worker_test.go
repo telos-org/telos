@@ -2,7 +2,6 @@ package telosd
 
 import (
 	"encoding/json"
-	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -408,47 +407,35 @@ func TestVerifierBlockHoldsRootUntilResume(t *testing.T) {
 	})
 }
 
-// heldAcceptedRoot starts the worker of an accepted root that its operator
-// holds, with extra manifest fields, and lifts the hold. It returns the number
-// of runs so far and a stop.
-func heldAcceptedRoot(t *testing.T, extra map[string]any) (*atomic.Int32, func()) {
-	t.Helper()
-	accepted := map[string]any{
-		"id": 1, "started_at": "t", "finished_at": "t", "result": "completed", "spec_version": 1,
-		"completion_reason": "verifier_conceded", "verifier_conceded": true, "checkpoint_saved": true,
-	}
-	interrupted := map[string]any{"id": 2, "started_at": "t", "finished_at": "t", "result": sessionapi.EpochHeld, "spec_version": 1}
-	manifest := map[string]any{
-		"session_kind":         "controller",
-		"paused":               true,
-		"current_spec_version": 1,
-		"specs":                []map[string]any{{"name": "demo", "interval_seconds": 3600}},
-		"epochs":               []map[string]any{accepted, interrupted},
-	}
-	maps.Copy(manifest, extra)
-	sessionDir := writeWorkerManifest(t, manifest)
-	wake, stop := make(chan os.Signal, 1), make(chan os.Signal, 1)
-	attempts := new(atomic.Int32)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		_, _ = runSessionWorker(sessionDir, false, func(string) (*game.PVGResult, error) {
-			attempts.Add(1)
-			return &game.PVGResult{GameResult: game.GameSuccess}, nil
-		}, wake, stop)
-	}()
-	synctest.Wait()
-	store := sessionapi.NewFileStore(filepath.Dir(sessionDir), sessionapi.RuntimeCloud)
-	if _, err := store.Pause(filepath.Base(sessionDir), false, sessionapi.Note{}); err != nil {
-		t.Fatal(err)
-	}
-	return attempts, func() { stop <- syscall.SIGTERM; <-done }
-}
-
 func TestLiftedHoldKeepsAnAcceptedGoalOnItsSchedule(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		attempts, stop := heldAcceptedRoot(t, nil)
-		defer stop()
+		accepted := map[string]any{
+			"id": 1, "started_at": "t", "finished_at": "t", "result": "completed", "spec_version": 1,
+			"completion_reason": "verifier_conceded", "verifier_conceded": true, "checkpoint_saved": true,
+		}
+		interrupted := map[string]any{"id": 2, "started_at": "t", "finished_at": "t", "result": sessionapi.EpochHeld, "spec_version": 1}
+		sessionDir := writeWorkerManifest(t, map[string]any{
+			"session_kind":         "controller",
+			"paused":               true,
+			"current_spec_version": 1,
+			"specs":                []map[string]any{{"name": "demo", "interval_seconds": 3600}},
+			"epochs":               []map[string]any{accepted, interrupted},
+		})
+		wake, stop := make(chan os.Signal, 1), make(chan os.Signal, 1)
+		var attempts atomic.Int32
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			_, _ = runSessionWorker(sessionDir, false, func(string) (*game.PVGResult, error) {
+				attempts.Add(1)
+				return &game.PVGResult{GameResult: game.GameSuccess}, nil
+			}, wake, stop)
+		}()
+		synctest.Wait()
+		store := sessionapi.NewFileStore(filepath.Dir(sessionDir), sessionapi.RuntimeCloud)
+		if _, err := store.Pause(filepath.Base(sessionDir), false, sessionapi.Note{}); err != nil {
+			t.Fatal(err)
+		}
 		time.Sleep(59 * time.Minute)
 		synctest.Wait()
 		if attempts.Load() != 0 {
@@ -459,19 +446,8 @@ func TestLiftedHoldKeepsAnAcceptedGoalOnItsSchedule(t *testing.T) {
 		if attempts.Load() != 1 {
 			t.Fatalf("scheduled check after resume: %d attempts", attempts.Load())
 		}
-	})
-}
-
-func TestLiftedHoldRunsAnAcceptedGoalAtOnceForAPersonsNotes(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		notes := []map[string]any{{"id": "n1", "text": "Source: resume", "unread": []string{"prover", "verifier"}}}
-		attempts, stop := heldAcceptedRoot(t, map[string]any{"agent_notes": notes})
-		defer stop()
-		time.Sleep(holdRecheckInterval + time.Second)
-		synctest.Wait()
-		if attempts.Load() != 1 {
-			t.Fatalf("attempts once the hold lifted = %d, want the notes read at once", attempts.Load())
-		}
+		stop <- syscall.SIGTERM
+		<-done
 	})
 }
 

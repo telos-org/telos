@@ -166,8 +166,7 @@ func waitOutHold(sessionDir string, root bool, wake, stop <-chan os.Signal) bool
 		if err == nil && manifest.OnHold {
 			continue
 		}
-		// A person's notes may say the workspace changed, so they are read now.
-		if err == nil && root && manifest.Accepted && !manifest.NotesUnread {
+		if err == nil && root && manifest.Accepted {
 			return waitForNextCycle(wake, stop, controllerInterval(manifest.Interval))
 		}
 		return false
@@ -265,8 +264,6 @@ type WorkerManifest struct {
 	OnHold   bool
 	Accepted bool
 	Stopped  bool
-	// NotesUnread reports people's notes the goal's agents have not read.
-	NotesUnread bool
 }
 
 type DesiredState struct {
@@ -288,11 +285,10 @@ func LoadWorkerManifest(sessionDir string) (WorkerManifest, error) {
 	}
 	root, _ := sessionapi.ReadRootManifest(sessionDir)
 	manifest := WorkerManifest{
-		Kind:        m.SessionKind,
-		OnHold:      root.OnHold(),
-		NotesUnread: root != nil && len(root.AgentNotes) > 0,
-		Accepted:    m.Accepted(),
-		Stopped:     m.IsStopped(),
+		Kind:     m.SessionKind,
+		OnHold:   root.OnHold(),
+		Accepted: m.Accepted(),
+		Stopped:  m.IsStopped(),
 		Desired: DesiredState{
 			SpecVersion:   intValue(m.CurrentSpecVersion),
 			PackageDigest: strValue(m.PackageDigest),

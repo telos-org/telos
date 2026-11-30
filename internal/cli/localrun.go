@@ -236,16 +236,6 @@ func RunLocalSessionWithExecutor(sessionDir string, exec game.AgentExecutor) (*g
 		// own turns show that what it retries works again.
 		pvgCfg.RecordBlock = func(message string) string { return recordBlock(sessionDir, epochID, message) }
 		pvgCfg.OnTurnSucceeded = func() { ClearRetryingIssue(sessionDir) }
-		// People's notes go to the goal's own agents; its tasks' agents
-		// work from the briefs those agents write.
-		pvgCfg.UnreadNotes = func(role string) []game.Note {
-			var notes []game.Note
-			for _, note := range sessionapi.UnreadAgentNotes(sessionDir, role) {
-				notes = append(notes, game.Note{ID: note.ID, Text: note.Text})
-			}
-			return notes
-		}
-		pvgCfg.NotesRead = func(role string, ids []string) error { return sessionapi.MarkAgentNotesRead(sessionDir, role, ids) }
 	}
 	pvg := game.NewPVG(compiled, agentExec, state, pvgCfg)
 	result := pvg.Run()

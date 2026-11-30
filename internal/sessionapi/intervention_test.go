@@ -143,7 +143,7 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 	}
 }
 
-func TestPauseAndResumeNotesReachTheTranscriptLogsAndEachAgentRole(t *testing.T) {
+func TestPauseAndResumeNotesReachTheTranscriptAndLogs(t *testing.T) {
 	srv, store, id := newPausedGoal(t)
 	base := "/api/sessions/" + id
 	for _, step := range []struct{ method, path, body string }{
@@ -154,10 +154,10 @@ func TestPauseAndResumeNotesReachTheTranscriptLogsAndEachAgentRole(t *testing.T)
 			t.Fatalf("%s %s = %d %s", step.method, step.path, code, body)
 		}
 	}
-	want := "<external_update>\nSource: pause\n\nOperator: ada@example.com\nAt: TIME\n\nFixing the header by hand.\n</external_update>\n" +
+	want := "<external_update>\nSource: pause\n\nada@example.com paused the agents at TIME: Fixing the header by hand.\n</external_update>\n" +
 		"\n## External Update\n\n" +
-		"<external_update>\nSource: resume\n\nOperator: ada@example.com\nAt: TIME\n\nFixed the header.\n\n" +
-		"Paused from TIME to TIME. No commands ran while the agents were paused.\n</external_update>\n"
+		"<external_update>\nSource: resume\n\nada@example.com resumed the agents at TIME: Fixed the header.\n\n" +
+		"While the agents were paused, a person ran no commands.\n</external_update>\n"
 	if !transcriptEndsWith(t, store, id, want) {
 		t.Fatal("the transcript does not end with the pause and resume notes")
 	}
@@ -174,22 +174,6 @@ func TestPauseAndResumeNotesReachTheTranscriptLogsAndEachAgentRole(t *testing.T)
 	}
 	if strings.Join(notes, "|") != "pause by ada@example.com: Fixing the header by hand.|resume by ada@example.com: Fixed the header." {
 		t.Fatalf("evidence notes = %q", notes)
-	}
-
-	// Each role gets both notes until it has had a turn with them.
-	sessionDir := filepath.Join(store.Root, id)
-	prover := sessionapi.UnreadAgentNotes(sessionDir, "prover")
-	if len(prover) != 2 || !strings.HasPrefix(prover[1].Text, "Source: resume\n\nOperator: ada@example.com") {
-		t.Fatalf("prover notes = %+v", prover)
-	}
-	if err := sessionapi.MarkAgentNotesRead(sessionDir, "prover", []string{prover[0].ID, prover[1].ID}); err != nil {
-		t.Fatal(err)
-	}
-	if got := sessionapi.UnreadAgentNotes(sessionDir, "prover"); len(got) != 0 {
-		t.Fatalf("prover still has %d notes", len(got))
-	}
-	if got := sessionapi.UnreadAgentNotes(sessionDir, "verifier"); len(got) != 2 {
-		t.Fatalf("verifier has %d notes, want 2", len(got))
 	}
 }
 
@@ -239,7 +223,7 @@ func TestExecRunsInThePausedWorkspaceAndTheResumeNoteCountsIt(t *testing.T) {
 		t.Fatalf("resume = %d %s", code, body)
 	}
 	note := lastNote(t, store, id)
-	for _, part := range []string{"Done.", "Commands completed while the agents were paused: 1.", "`" + log + "` with these ids: cmd-1."} {
+	for _, part := range []string{"Done.", "a person ran 1 command. Their records are the lines of `" + log + "` with a ts after "} {
 		if !strings.Contains(note, part) {
 			t.Fatalf("the resume note lacks %q:\n%s", part, note)
 		}
@@ -431,7 +415,7 @@ func TestACommandThatOutlivesACrashedTelosdKeepsTheGoalPaused(t *testing.T) {
 			if code, body := operatorCall(t, srv, "POST", "/api/sessions/"+id+"/resume", resume); code != http.StatusOK {
 				t.Fatalf("resume after recovery = %d %s", code, body)
 			}
-			if note := lastNote(t, store, id); !strings.Contains(note, "outcome is unknown, since telosd lost track of them: cmd-lost.") {
+			if note := lastNote(t, store, id); !strings.Contains(note, "so their outcome is unknown: cmd-lost.") {
 				t.Fatalf("the resume note lacks the lost command:\n%s", note)
 			}
 		})
@@ -507,7 +491,7 @@ func TestATelosdThatDiesBeforeLettingACommandRunRunsNoneOfIt(t *testing.T) {
 	if code, body := operatorCall(t, srv, "POST", "/api/sessions/"+id+"/resume", resume); code != http.StatusOK {
 		t.Fatalf("resume after recovery = %d %s", code, body)
 	}
-	if note := lastNote(t, store, id); !strings.Contains(note, "outcome is unknown, since telosd lost track of them: cmd-lost.") {
+	if note := lastNote(t, store, id); !strings.Contains(note, "so their outcome is unknown: cmd-lost.") {
 		t.Fatalf("the resume note lacks the lost command:\n%s", note)
 	}
 }
@@ -529,7 +513,7 @@ func TestACommandWhoseGroupCannotBeRecordedNeverRuns(t *testing.T) {
 	if code, body := operatorCall(t, srv, "POST", "/api/sessions/"+id+"/resume", resume); code != http.StatusOK {
 		t.Fatalf("resume = %d %s", code, body)
 	}
-	if note := lastNote(t, store, id); !strings.Contains(note, "outcome is unknown, since telosd lost track of them: cmd-1.") {
+	if note := lastNote(t, store, id); !strings.Contains(note, "so their outcome is unknown: cmd-1.") {
 		t.Fatalf("the resume note lacks the command:\n%s", note)
 	}
 }
@@ -556,7 +540,7 @@ func TestPausingAgainKeepsThePauseWindowsCommands(t *testing.T) {
 	if code, body := operatorCall(t, srv, "POST", "/api/sessions/"+id+"/resume", `{"pause_id":"p2","message":"Done.","operator":"ada@example.com"}`); code != http.StatusOK {
 		t.Fatalf("resume = %d %s", code, body)
 	}
-	if note := lastNote(t, store, id); !strings.Contains(note, "Commands completed while the agents were paused: 1.") {
+	if note := lastNote(t, store, id); !strings.Contains(note, "a person ran 1 command.") {
 		t.Fatalf("the resume note lost the command:\n%s", note)
 	}
 }

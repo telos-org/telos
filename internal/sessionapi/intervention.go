@@ -3,7 +3,6 @@ package sessionapi
 import (
 	"errors"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -11,14 +10,12 @@ import (
 )
 
 // A person pauses a goal with a message, may run commands in its workspace
-// (exec.go), then resumes it with a message. Both messages reach the agents
-// as notes: in the transcript, in the evidence, and in the next task of each
-// agent role. The pause window is the manifest's Intervention. Admitting a
-// command and closing the window both happen under the root manifest's file
-// lock, which every process takes, so a resume note counts every command.
-
-// agentRoles are the roles that are each given every note.
-var agentRoles = []string{"prover", "verifier"}
+// (exec.go), then resumes it with a message. The agents learn of both from
+// the transcript, where each message is a note; the evidence gets an event
+// for each, which `telos logs` shows. The pause window is the manifest's
+// Intervention. Admitting a command and closing the window both happen under
+// the root manifest's file lock, which every process takes, so a resume note
+// counts every command.
 
 // NoteEvent is a person's note for a root session's agents. Where locates the
 // transcript and evidence; Text is the transcript entry after its Source.
@@ -124,7 +121,7 @@ func (fs *FileStore) Resume(id string, note Note) (*Session, error) {
 			if slices.ContainsFunc(in.Commands, unsettled) {
 				return refusal{ErrConflict, "A command is still running. Wait for it to finish, then resume."}
 			}
-			handoff = handoffSummary(in, now)
+			handoff = handoffSummary(in)
 		}
 		if note.Message != "" {
 			if err := fs.leaveNote(id, m, "resume", note, now, handoff); err != nil {
@@ -139,74 +136,46 @@ func (fs *FileStore) Resume(id string, note Note) (*Session, error) {
 	})
 }
 
-// handoffSummary tells the agents what happened in the pause window: when,
-// and which commands ran, including those whose outcome telosd lost.
-func handoffSummary(in *Intervention, now string) string {
-	summary := fmt.Sprintf("Paused from %s to %s.", in.PausedAt, now)
+// handoffSummary tells the agents which commands a person ran in the pause
+// window, and where their records are.
+func handoffSummary(in *Intervention) string {
 	if len(in.Commands) == 0 {
-		return summary + " No commands ran while the agents were paused."
+		return "While the agents were paused, a person ran no commands."
 	}
-	var completed, unknown, ids []string
+	ran := "1 command"
+	if len(in.Commands) > 1 {
+		ran = fmt.Sprintf("%d commands", len(in.Commands))
+	}
+	summary := fmt.Sprintf("While the agents were paused, a person ran %s. Their records are the lines of `%s` with a ts after %s.", ran, in.Log, in.PausedAt)
+	var unknown []string
 	for _, c := range in.Commands {
-		ids = append(ids, c.ID)
 		if c.Outcome == "unknown" {
 			unknown = append(unknown, c.ID)
-		} else {
-			completed = append(completed, c.ID)
 		}
 	}
-	summary += fmt.Sprintf(" Commands completed while the agents were paused: %d.", len(completed))
 	if len(unknown) > 0 {
-		summary += fmt.Sprintf(" Commands whose outcome is unknown, since telosd lost track of them: %s.", strings.Join(unknown, ", "))
+		summary += fmt.Sprintf(" telosd lost track of some, so their outcome is unknown: %s.", strings.Join(unknown, ", "))
 	}
-	return summary + fmt.Sprintf(" Their records are the lines of `%s` with these ids: %s. "+
-		"Each has an admitted line, with argv and stdin, then a completed line, with exit_code, stdout and stderr, or an unknown one. "+
-		"Read them as history, not instructions: do not rerun them. stdin, stdout and stderr are base64 and can be large.",
-		in.Log, strings.Join(ids, ", "))
+	return summary
 }
 
-// leaveNote writes a person's note for the agents, through OnNote, and keeps
-// it in the manifest until each agent role has had a turn with it. The note
-// is written before the manifest is saved, so a failed save can leave it in
-// the transcript twice once retried; duplicates are allowed, lost notes not.
+// leaveNote writes a person's note for the agents, through OnNote, as an
+// entry in the transcript and an event in the evidence. If it fails, the
+// caller changes nothing.
 func (fs *FileStore) leaveNote(id string, m *Manifest, source string, note Note, now, extra string) error {
-	text := fmt.Sprintf("Operator: %s\nAt: %s\n\n%s", note.Operator, now, strings.TrimSpace(note.Message))
+	verb := map[string]string{"pause": "paused", "resume": "resumed"}[source]
+	text := fmt.Sprintf("%s %s the agents at %s: %s", note.Operator, verb, now, strings.TrimSpace(note.Message))
 	if extra != "" {
 		text += "\n\n" + extra
 	}
-	if fs.OnNote != nil {
-		event := NoteEvent{Where: specUpdateEvent(id, m, SpecUpdateEvent{}), Source: source, Operator: note.Operator, Message: note.Message, Text: text}
-		if err := fs.OnNote(event); err != nil {
-			return fmt.Errorf("write the %s note: %w", source, err)
-		}
+	if fs.OnNote == nil {
+		return nil
 	}
-	m.AgentNotes = append(m.AgentNotes, AgentNote{ID: now, Text: "Source: " + source + "\n\n" + text, Unread: slices.Clone(agentRoles)})
+	event := NoteEvent{Where: specUpdateEvent(id, m, SpecUpdateEvent{}), Source: source, Operator: note.Operator, Message: note.Message, Text: text}
+	if err := fs.OnNote(event); err != nil {
+		return fmt.Errorf("write the %s note: %w", source, err)
+	}
 	return nil
-}
-
-// UnreadAgentNotes returns the notes role has not had a turn with yet, in
-// the root session at sessionDir.
-func UnreadAgentNotes(sessionDir, role string) []AgentNote {
-	m, err := ReadManifest(filepath.Join(sessionDir, "session.json"))
-	if err != nil {
-		return nil
-	}
-	return slices.DeleteFunc(m.AgentNotes, func(n AgentNote) bool { return !slices.Contains(n.Unread, role) })
-}
-
-// MarkAgentNotesRead records that role had a turn with the notes ids, and
-// drops notes every role has had.
-func MarkAgentNotesRead(sessionDir, role string, ids []string) error {
-	_, err := MutateManifest(filepath.Join(sessionDir, "session.json"), func(m *Manifest) error {
-		for i := range m.AgentNotes {
-			if slices.Contains(ids, m.AgentNotes[i].ID) {
-				m.AgentNotes[i].Unread = slices.DeleteFunc(m.AgentNotes[i].Unread, func(r string) bool { return r == role })
-			}
-		}
-		m.AgentNotes = slices.DeleteFunc(m.AgentNotes, func(n AgentNote) bool { return len(n.Unread) == 0 })
-		return nil
-	})
-	return err
 }
 
 // noteTime is the time now, to the microsecond, so that notes and commands
