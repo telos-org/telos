@@ -21,6 +21,7 @@ This is the index of the Telos CLI guide. It ships with every Telos release and 
 - [Goals](references/goals.md) — the goal specification, skills, rubrics, and packages
 - [Environment](references/environment.md) — the VM, toolchain, and network access each Goal runs with
 - [Models](references/models.md) — inference options when using Telos: managed inference and bring your own keys/subscriptions
+- [Proposals](references/proposals.md) — propose, review, comment on, and apply changes to a team's Goals
 
 ## For agents
 
