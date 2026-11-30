@@ -371,23 +371,23 @@ func TestExecStopsTheCommandAtItsLimits(t *testing.T) {
 }
 
 // A command can outlive a crashed telosd: one that clears its environment,
-// one whose child closed the lock file, as Python's subprocess does, and one
-// whose first process exits after the crash and leaves that child. Until
-// they stop, the goal cannot resume; recovery stops them, children included.
+// one that waits on a child, and one whose first process exits after the
+// crash and leaves that child. Until recovery has stopped them, children
+// included, the goal cannot resume.
 func TestACommandThatOutlivesACrashedTelosdKeepsTheGoalPaused(t *testing.T) {
-	writer := `/bin/sh -c 'exec 3>&-; echo $$ > child; while :; do echo x >> out; sleep 0.05; done' & `
+	writer := `/bin/sh -c 'echo $$ > child; while :; do echo x >> out; sleep 0.05; done' & `
 	for _, tc := range []struct {
 		name         string
 		argv         []string
 		child, exits bool
 	}{
 		{"it clears its environment", []string{"env", "-i", "/bin/sh", "-c", "echo $$ > started; exec /bin/sleep 60"}, false, false},
-		{"its child closed the lock file", []string{"/bin/sh", "-c", "echo $$ > started; " + writer + "wait"}, true, false},
+		{"it waits on a child", []string{"/bin/sh", "-c", "echo $$ > started; " + writer + "wait"}, true, false},
 		{"its first process exited", []string{"/bin/sh", "-c", "echo $$ > started; " + writer + "while [ ! -e release ]; do sleep 0.05; done"}, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := os.Stat("/proc/self/fd")
-			linux := err == nil // recovery, and the boot a group was recorded in, need Linux
+			linux := err == nil // recovery needs the boot a group was recorded in, which Linux names
 			if tc.exits && !linux {
 				t.Skip("telosd finds what is left of this command by its recorded process group, on Linux")
 			}
@@ -449,22 +449,89 @@ func readPID(t *testing.T, path string) (pid int) {
 	return pid
 }
 
-// TestHelperTelosdRunningACommand is the telosd that
-// TestACommandThatOutlivesACrashedTelosdKeepsTheGoalPaused kills while it
-// runs a command.
+// TestHelperTelosdRunningACommand is the telosd that the crash tests kill
+// while it runs a command, or that dies, with TELOS_TEST_DIE_BEFORE_RELEASE,
+// once it recorded the command's process group and before the command runs.
 func TestHelperTelosdRunningACommand(t *testing.T) {
 	root := os.Getenv("TELOS_TEST_ROOT")
 	if root == "" {
-		t.Skip("run by TestACommandThatOutlivesACrashedTelosdKeepsTheGoalPaused")
+		t.Skip("run by the crash tests")
 	}
 	var argv []string
 	if err := json.Unmarshal([]byte(os.Getenv("TELOS_TEST_ARGV")), &argv); err != nil {
 		t.Fatal(err)
 	}
-	_, err := sessionapi.NewFileStore(root, sessionapi.RuntimeCloud).Exec(context.Background(), os.Getenv("TELOS_TEST_SESSION"), sessionapi.ExecRequest{
+	store := sessionapi.NewFileStore(root, sessionapi.RuntimeCloud)
+	if os.Getenv("TELOS_TEST_DIE_BEFORE_RELEASE") != "" {
+		store.BeforeRelease = func() error {
+			_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
+			select {}
+		}
+	}
+	_, err := store.Exec(context.Background(), os.Getenv("TELOS_TEST_SESSION"), sessionapi.ExecRequest{
 		ID: "cmd-lost", PauseID: "p1", Operator: "ada@example.com", TimeoutS: 120, Argv: argv,
 	})
 	t.Fatalf("the command ended before telosd was killed: %v", err)
+}
+
+// A telosd that dies once it recorded a command's process group, before
+// letting it run, runs none of it: the launcher exits when the pipe closes.
+// The command stays unsettled, so the goal cannot resume, until recovery.
+func TestATelosdThatDiesBeforeLettingACommandRunRunsNoneOfIt(t *testing.T) {
+	srv, store, id := newPausedGoal(t)
+	workspace := filepath.Join(store.Root, id, "workspace")
+	argv, _ := json.Marshal([]string{"/bin/sh", "-c", "touch ran; sleep 60"})
+	dying := exec.Command(os.Args[0], "-test.run=^TestHelperTelosdRunningACommand$")
+	dying.Env = append(os.Environ(), "TELOS_TEST_ROOT="+store.Root, "TELOS_TEST_SESSION="+id,
+		"TELOS_TEST_ARGV="+string(argv), "TELOS_TEST_DIE_BEFORE_RELEASE=1")
+	if err := dying.Run(); err == nil {
+		t.Fatal("the helper telosd did not die")
+	}
+	in := readManifest(t, store, id).Intervention
+	if len(in.Commands) != 1 || in.Commands[0].Group == 0 || in.Commands[0].Outcome != "" {
+		t.Fatalf("commands = %+v, want one unsettled with its group", in.Commands)
+	}
+	group := in.Commands[0].Group
+	t.Cleanup(func() { _ = syscall.Kill(-group, syscall.SIGKILL) })
+	waitFor(t, "the launcher to exit", func() bool { return errors.Is(syscall.Kill(-group, 0), syscall.ESRCH) })
+	if _, err := os.Stat(filepath.Join(workspace, "ran")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the command ran: %v", err)
+	}
+	resume := `{"pause_id":"p1","message":"Done.","operator":"ada@example.com"}`
+	if code, body := operatorCall(t, srv, "POST", "/api/sessions/"+id+"/resume", resume); code != http.StatusConflict {
+		t.Fatalf("resume before recovery = %d %s, want 409", code, body)
+	}
+	if err := store.RecoverCommands(); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := operatorCall(t, srv, "POST", "/api/sessions/"+id+"/resume", resume); code != http.StatusOK {
+		t.Fatalf("resume after recovery = %d %s", code, body)
+	}
+	if note := lastNote(t, store, id); !strings.Contains(note, "outcome is unknown, since telosd lost track of them: cmd-lost.") {
+		t.Fatalf("the resume note lacks the lost command:\n%s", note)
+	}
+}
+
+// A command whose process group cannot be recorded never runs.
+func TestACommandWhoseGroupCannotBeRecordedNeverRuns(t *testing.T) {
+	srv, store, id := newPausedGoal(t)
+	store.BeforeRelease = func() error { return errors.New("disk full") }
+	_, err := store.Exec(context.Background(), id, sessionapi.ExecRequest{
+		ID: "cmd-1", PauseID: "p1", Operator: "ada@example.com", Argv: []string{"touch", "ran"},
+	})
+	if err == nil || !strings.Contains(err.Error(), "disk full") {
+		t.Fatalf("exec = %v, want the record's error", err)
+	}
+	if _, err := os.Stat(filepath.Join(store.Root, id, "workspace", "ran")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the command ran: %v", err)
+	}
+	resume := `{"pause_id":"p1","message":"Done.","operator":"ada@example.com"}`
+	if code, body := operatorCall(t, srv, "POST", "/api/sessions/"+id+"/resume", resume); code != http.StatusOK {
+		t.Fatalf("resume = %d %s", code, body)
+	}
+	if note := lastNote(t, store, id); !strings.Contains(note, "outcome is unknown, since telosd lost track of them: cmd-1.") {
+		t.Fatalf("the resume note lacks the command:\n%s", note)
+	}
 }
 
 // Pausing again adds a note to the open pause window and keeps its commands.

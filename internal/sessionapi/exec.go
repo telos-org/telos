@@ -14,7 +14,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -22,10 +21,11 @@ import (
 
 // A person runs commands in a paused goal's workspace, in place of its agents,
 // as many at once as they like. Each command is admitted in the manifest's
-// Intervention before it starts and gets its outcome there once its record is
-// one line of exec.jsonl, beside the current spec's evidence.jsonl. While it
-// runs, it holds the root session's exec.lock (see holdCommands), which alone
-// tells whether a command still owns the workspace.
+// Intervention, and its process group recorded there before any of its code
+// runs. It gets its outcome there once its record is one line of exec.jsonl,
+// beside the current spec's evidence.jsonl. Until every command has an
+// outcome, the goal cannot resume: a telosd that lost one stops what is left
+// of its group when it starts, then settles it as unknown.
 
 // Limits on a command. A request is at most maxSessionRequestBytes (4 MiB),
 // with stdin as base64. Cloud caps the time limit lower.
@@ -94,27 +94,27 @@ func (fs *FileStore) Exec(ctx context.Context, id string, req ExecRequest) (*Exe
 		return nil, refusal{ErrConflict, "A command with this command_id was already admitted."}
 	}
 	defer fs.execs.Delete(command.ID)
-	var hold *os.File
-	if _, err := fs.mutateRoot(id, func(m *Manifest) (err error) {
-		hold, err = fs.admit(id, m, req.PauseID, command, admitted)
-		return err
+	if _, err := fs.mutateRoot(id, func(m *Manifest) error {
+		return fs.admit(id, m, req.PauseID, command, admitted)
 	}); err != nil {
-		if hold != nil {
-			hold.Close()
-		}
 		return nil, err
 	}
-	defer hold.Close()
-	// Released once the command is settled. A process it left running on
-	// purpose keeps the file, not the hold, as agents' services do.
-	defer syscall.Flock(int(hold.Fd()), syscall.LOCK_UN)
-	started := func(group int) {
+	launched := func(group int) error {
 		record := func(c *ExecCommand) { c.Group, c.Boot = group, bootID() }
-		if _, err := fs.mutateRoot(id, func(m *Manifest) error { return setCommand(m, command.ID, record) }); err != nil {
-			log.Printf("record the process group of command %s: %v", command.ID, err)
+		_, err := fs.mutateRoot(id, func(m *Manifest) error { return setCommand(m, command.ID, record) })
+		if err == nil && fs.BeforeRelease != nil {
+			err = fs.BeforeRelease()
 		}
+		return err
 	}
-	result := runCommand(ctx, hold, started, req.Argv, filepath.Join(fs.sessionDir(id), "workspace"), stdin)
+	result, err := runCommand(ctx, launched, req.Argv, filepath.Join(fs.sessionDir(id), "workspace"), stdin)
+	if err != nil { // the command never ran
+		isThis := func(c ExecCommand) bool { return c.ID == command.ID }
+		if _, settleErr := fs.mutateRoot(id, func(m *Manifest) error { settleUnknown(m.Intervention, isThis); return nil }); settleErr != nil {
+			log.Printf("settle command %s of session %s: %v", command.ID, id, settleErr) // recovery settles it
+		}
+		return nil, fmt.Errorf("start command %s: %w", command.ID, err)
+	}
 
 	// The result is written before the outcome, under the manifest lock, so
 	// a resume note that counts the command finds it. It is encoded first,
@@ -130,7 +130,7 @@ func (fs *FileStore) Exec(ctx context.Context, id string, req ExecRequest) (*Exe
 		return setCommand(m, command.ID, func(c *ExecCommand) { c.Outcome = outcome })
 	}
 	if _, err := fs.mutateRoot(id, settle); err != nil {
-		recordErr = errors.Join(recordErr, err) // Resume settles it as unknown
+		recordErr = errors.Join(recordErr, err) // recovery settles it as unknown
 	}
 	if recordErr != nil { // the person still gets the result; the agents see it as unknown
 		log.Printf("record command %s of session %s: %v", command.ID, id, recordErr)
@@ -139,32 +139,26 @@ func (fs *FileStore) Exec(ctx context.Context, id string, req ExecRequest) (*Exe
 }
 
 // admit adds a command to the open pause window when nothing else can act
-// on the workspace, and returns its hold on exec.lock. The caller holds the
-// root manifest's lock.
-func (fs *FileStore) admit(id string, m *Manifest, pauseID string, command ExecCommand, record []byte) (*os.File, error) {
+// on the workspace. The caller holds the root manifest's lock.
+func (fs *FileStore) admit(id string, m *Manifest, pauseID string, command ExecCommand, record []byte) error {
 	in := m.Intervention
 	switch {
 	case m.IsStopped():
-		return nil, refusal{ErrConflict, "This goal is stopped."}
+		return refusal{ErrConflict, "This goal is stopped."}
 	case in == nil || in.PauseID != pauseID:
-		return nil, refusal{ErrConflict, notPausedDetail}
+		return refusal{ErrConflict, notPausedDetail}
 	case slices.ContainsFunc(in.Commands, func(c ExecCommand) bool { return c.ID == command.ID }):
-		return nil, refusal{ErrConflict, "A command with this command_id was already admitted."}
+		return refusal{ErrConflict, "A command with this command_id was already admitted."}
 	case fs.agentsRunning(id):
-		return nil, refusal{ErrConflict, "The agents are still stopping. Try again in a few seconds."}
-	case fs.running(id) > execMaxRunning: // this command is registered already
-		return nil, refusal{ErrConflict, fmt.Sprintf("%d commands are already running. Wait for one to finish.", execMaxRunning)}
-	}
-	hold, err := holdCommands(fs.sessionDir(id))
-	if err != nil {
-		return nil, err
+		return refusal{ErrConflict, "The agents are still stopping. Try again in a few seconds."}
+	case unfinished(in) >= execMaxRunning:
+		return refusal{ErrConflict, fmt.Sprintf("%d commands are already running. Wait for one to finish.", execMaxRunning)}
 	}
 	if err := appendExecRecord(in, record); err != nil {
-		hold.Close()
-		return nil, err
+		return err
 	}
 	in.Commands = append(in.Commands, command)
-	return hold, nil
+	return nil
 }
 
 // agentsRunning reports whether a worker of the root session, or of any
@@ -197,33 +191,28 @@ func (fs *FileStore) stopCommands(rootID string) {
 	})
 }
 
-// RecoverCommands stops what remains of the commands a previous telosd left
-// running, whole process groups: those of the processes that hold a root
-// session's exec.lock, and those recorded for its unsettled commands. Once
-// they are gone, it settles the commands as unknown. Resume refuses while
-// any process of theirs is left.
+// RecoverCommands settles the commands a previous telosd lost: it stops
+// what is left of their process groups, then settles them as unknown. One
+// whose group it cannot stop stays unsettled, so the goal cannot resume.
 func (fs *FileStore) RecoverCommands() error {
 	entries, err := os.ReadDir(fs.Root)
 	if err != nil {
 		return err
 	}
 	for _, entry := range entries {
-		dir := fs.sessionDir(entry.Name())
-		m, err := ReadManifest(filepath.Join(dir, "session.json"))
-		if err != nil || m.Intervention == nil {
+		m, err := ReadManifest(fs.manifestPath(entry.Name()))
+		if err != nil || m.Intervention == nil || !slices.ContainsFunc(m.Intervention.Commands, unsettled) {
 			continue
 		}
-		groups := lostGroups(m.Intervention)
-		if commandsLocked(dir) {
-			groups = append(groups, holderGroups(commandsLock(dir))...)
+		var groups []int
+		for _, c := range m.Intervention.Commands {
+			if group := commandGroup(c); unsettled(c) && group > 0 {
+				groups = append(groups, group)
+			}
 		}
 		stopGroups(groups)
-		if _, err := fs.mutateRoot(entry.Name(), func(m *Manifest) error {
-			if in := m.Intervention; in != nil && !commandsRunning(dir, in) {
-				settleLost(in)
-			}
-			return nil
-		}); err != nil {
+		stopped := func(c ExecCommand) bool { group := commandGroup(c); return group == 0 || !groupAlive(group) }
+		if _, err := fs.mutateRoot(entry.Name(), func(m *Manifest) error { settleUnknown(m.Intervention, stopped); return nil }); err != nil {
 			log.Printf("settle the lost commands of session %s: %v", entry.Name(), err)
 		}
 	}
@@ -232,25 +221,26 @@ func (fs *FileStore) RecoverCommands() error {
 
 func unsettled(c ExecCommand) bool { return c.Outcome == "" }
 
-// running counts the commands this telosd runs on the root session, for
-// the cap on how many run at once.
-func (fs *FileStore) running(rootID string) (n int) {
-	fs.execs.Range(func(_, value any) bool {
-		if value.(runningExec).root == rootID {
+// unfinished counts the window's commands that have no outcome yet.
+func unfinished(in *Intervention) (n int) {
+	for _, c := range in.Commands {
+		if unsettled(c) {
 			n++
 		}
-		return true
-	})
+	}
 	return n
 }
 
-// settleLost settles as unknown each unsettled command in the window, which
-// no telosd runs any longer, and records that in exec.jsonl where it can: the
-// handoff note reports it either way.
-func settleLost(in *Intervention) {
+// settleUnknown settles as unknown each unsettled command in the window
+// that lost picks, and records that in exec.jsonl where it can: the handoff
+// note reports it either way.
+func settleUnknown(in *Intervention, lost func(ExecCommand) bool) {
+	if in == nil {
+		return
+	}
 	for i := range in.Commands {
 		c := &in.Commands[i]
-		if !unsettled(*c) {
+		if !unsettled(*c) || !lost(*c) {
 			continue
 		}
 		line, err := json.Marshal(execRecord{ID: c.ID, Event: "unknown", TS: noteTime()})
@@ -262,27 +252,6 @@ func settleLost(in *Intervention) {
 		}
 		c.Outcome = "unknown"
 	}
-}
-
-// holderGroups returns the process groups, other than telosd's, of the
-// processes that hold the file at path open, where /proc lists them, as on
-// the Linux machines Cloud runs goals on.
-func holderGroups(path string) (groups []int) {
-	file, err := os.Stat(path)
-	if err != nil {
-		return nil
-	}
-	procs, _ := os.ReadDir("/proc")
-	for _, proc := range procs {
-		pid, err := strconv.Atoi(proc.Name())
-		if err != nil || pid == os.Getpid() || !holds(pid, file) {
-			continue
-		}
-		if group, err := syscall.Getpgid(pid); err == nil && group != syscall.Getpgrp() && !slices.Contains(groups, group) {
-			groups = append(groups, group)
-		}
-	}
-	return groups
 }
 
 // stopGroups ends every process in the groups: SIGTERM, then SIGKILL from
@@ -299,16 +268,6 @@ func stopGroups(groups []int) {
 			signal(syscall.SIGKILL)
 		}
 	}
-}
-
-// holds reports whether process pid has file open.
-func holds(pid int, file os.FileInfo) bool {
-	dir := filepath.Join("/proc", strconv.Itoa(pid), "fd")
-	fds, _ := os.ReadDir(dir)
-	return slices.ContainsFunc(fds, func(fd os.DirEntry) bool {
-		info, err := os.Stat(filepath.Join(dir, fd.Name()))
-		return err == nil && os.SameFile(info, file)
-	})
 }
 
 func setCommand(m *Manifest, id string, change func(*ExecCommand)) error {
@@ -342,29 +301,41 @@ func execLogPath(m *Manifest) (string, error) {
 	return filepath.Join(filepath.Dir(*m.Specs[0].EvidencePath), "exec.jsonl"), nil
 }
 
-// runCommand runs argv directly, with no shell, in its own process group,
-// with the environment of telosd less its operator token, and hold as file
-// descriptor 3. Once it starts, started gets its process group. When ctx is done, the group gets SIGTERM, then SIGKILL after
+// launcher waits for telosd to write a line to file descriptor 3, then
+// closes it and becomes the command, its arguments passed as given. If telosd
+// closes the pipe first, as when it dies, the launcher exits without running
+// anything.
+const launcher = `read go <&3 && exec 3<&- && exec "$@"`
+
+// runCommand runs argv in its own process group, with no shell interpreting
+// it, and with the environment of telosd less its operator token. It starts
+// a launcher in the group first, and lets it run argv only once launched has
+// recorded the group: if that fails, nothing runs and runCommand returns the
+// error. When ctx is done, the group gets SIGTERM, then SIGKILL after
 // execStopGrace. When the command exits, anything left in its group is
 // killed. A program that left the group on purpose may still hold the output
 // open: after execStopGrace, runCommand stops reading it.
-func runCommand(ctx context.Context, hold *os.File, started func(group int), argv []string, dir string, stdin []byte) ExecResponse {
+func runCommand(ctx context.Context, launched func(group int) error, argv []string, dir string, stdin []byte) (ExecResponse, error) {
 	began := time.Now()
 	var streams [2]*outputPipe // stdout, stderr
 	for i := range streams {
 		pipe, err := newOutputPipe()
 		if err != nil {
-			message := base64.StdEncoding.EncodeToString([]byte("telosd: " + err.Error() + "\n"))
-			return ExecResponse{ExitCode: 126, StderrB64: message}
+			return ExecResponse{}, err
 		}
 		defer pipe.r.Close()
 		streams[i] = pipe
 	}
+	held, release, err := os.Pipe() // the launcher waits on held
+	if err != nil {
+		return ExecResponse{}, err
+	}
+	defer release.Close()
 
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd := exec.CommandContext(ctx, "/bin/sh", append([]string{"-c", launcher, "telos-exec"}, argv...)...)
 	cmd.Dir = dir
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, "TELOS_API_TOKEN=") })
-	cmd.ExtraFiles = []*os.File{hold}
+	cmd.ExtraFiles = []*os.File{held}
 	cmd.Stdin = bytes.NewReader(stdin)
 	cmd.Stdout, cmd.Stderr = streams[0].w, streams[1].w
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -375,11 +346,19 @@ func runCommand(ctx context.Context, hold *os.File, started func(group int), arg
 	}
 	cmd.WaitDelay = execStopGrace
 	startErr := cmd.Start()
+	held.Close()
 	for _, pipe := range streams {
 		pipe.w.Close() // the command holds its own copy
 	}
 	if startErr == nil {
-		started(cmd.Process.Pid)
+		if err := launched(cmd.Process.Pid); err != nil {
+			release.Close()
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+			_ = cmd.Wait()
+			return ExecResponse{}, err
+		}
+		_, _ = release.Write([]byte("\n")) // fails only if the launcher was stopped
+		release.Close()
 		_ = cmd.Wait()
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 	}
@@ -396,7 +375,7 @@ func runCommand(ctx context.Context, hold *os.File, started func(group int), arg
 	stdout, stderr := &streams[0].out, &streams[1].out
 	var exitCode int
 	switch {
-	case startErr != nil: // as a shell reports it: 127 when not found, 126 when it cannot run
+	case startErr != nil: // no launcher: 127 when /bin/sh is missing, 126 when it cannot run, as the launcher reports a command
 		exitCode = 126
 		if errors.Is(startErr, exec.ErrNotFound) || errors.Is(startErr, os.ErrNotExist) {
 			exitCode = 127
@@ -415,7 +394,7 @@ func runCommand(ctx context.Context, hold *os.File, started func(group int), arg
 		StderrTruncated: stderr.cut,
 		TimedOut:        timedOut,
 		DurationMS:      time.Since(began).Milliseconds(),
-	}
+	}, nil
 }
 
 // outputPipe is a pipe a command writes to, and what has been read from it.

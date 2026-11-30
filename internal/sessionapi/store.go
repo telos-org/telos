@@ -86,9 +86,13 @@ type FileStore struct {
 	PackageRoot  string
 	OnSpecUpdate func(SpecUpdateEvent)
 	// OnNote writes a person's note for a root session's agents.
-	OnNote  func(NoteEvent) error
-	runtime SessionRuntime
-	mu      sync.Mutex
+	OnNote func(NoteEvent) error
+	// BeforeRelease, which tests set, runs once a command's process group
+	// is recorded, before its code may run. An error stops the command as a
+	// failed record does.
+	BeforeRelease func() error
+	runtime       SessionRuntime
+	mu            sync.Mutex
 	// execs maps the ID of each command running here to its runningExec,
 	// so Stop can stop it.
 	execs sync.Map

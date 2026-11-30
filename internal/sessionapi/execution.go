@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"syscall"
 )
@@ -46,57 +45,14 @@ func executionRunning(sessionDir string, m *Manifest) bool {
 	return syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB) != nil
 }
 
-// holdCommands takes a shared hold on a root session's exec.lock for one
-// command. The command's processes inherit the file, so a command that
-// outlives a crashed telosd keeps the hold, whatever it does to its
-// environment, until its last process exits or recovery stops it.
-func holdCommands(rootDir string) (*os.File, error) {
-	f, err := os.OpenFile(commandsLock(rootDir), os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return nil, err
+// commandGroup returns the process group a command may have left running:
+// none if it never had one, or had it before this machine last booted, where
+// Linux names the boot, since the number then belongs to another process.
+func commandGroup(c ExecCommand) int {
+	if boot := bootID(); c.Group > 0 && boot != "" && c.Boot == boot {
+		return c.Group
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB); err != nil {
-		f.Close()
-		return nil, fmt.Errorf("hold session commands: %w", err)
-	}
-	return f, nil
-}
-
-// commandsRunning reports whether a command, here or left by an earlier
-// telosd, may still act on the workspace: a process holds the root session's
-// exec.lock, or one is left in the process group of a command the pause
-// window has not settled. A child that closed the lock file is still in its
-// command's group.
-func commandsRunning(rootDir string, in *Intervention) bool {
-	return commandsLocked(rootDir) || slices.ContainsFunc(lostGroups(in), groupAlive)
-}
-
-func commandsLocked(rootDir string) bool {
-	f, err := os.Open(commandsLock(rootDir))
-	if errors.Is(err, os.ErrNotExist) {
-		return false
-	}
-	if err != nil {
-		return true
-	}
-	defer f.Close()
-	return syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil
-}
-
-// lostGroups returns the process groups of the window's unsettled commands
-// that started since this machine last booted, where Linux names the boot:
-// after a reboot, the numbers belong to other processes.
-func lostGroups(in *Intervention) (groups []int) {
-	if in == nil {
-		return nil
-	}
-	boot := bootID()
-	for _, c := range in.Commands {
-		if unsettled(c) && c.Group > 0 && boot != "" && c.Boot == boot {
-			groups = append(groups, c.Group)
-		}
-	}
-	return groups
+	return 0
 }
 
 func groupAlive(group int) bool { return !errors.Is(syscall.Kill(-group, 0), syscall.ESRCH) }
@@ -105,5 +61,3 @@ func bootID() string {
 	id, _ := os.ReadFile("/proc/sys/kernel/random/boot_id")
 	return strings.TrimSpace(string(id))
 }
-
-func commandsLock(rootDir string) string { return filepath.Join(rootDir, "exec.lock") }
