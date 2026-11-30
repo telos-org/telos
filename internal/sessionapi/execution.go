@@ -43,3 +43,35 @@ func executionRunning(sessionDir string, m *Manifest) bool {
 	defer f.Close()
 	return syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB) != nil
 }
+
+// holdCommands takes a shared hold on a root session's exec.lock for one
+// command. The command's processes inherit the file, so a command that
+// outlives a crashed telosd keeps the hold, whatever it does to its
+// environment, until its last process exits or recovery stops it.
+func holdCommands(rootDir string) (*os.File, error) {
+	f, err := os.OpenFile(commandsLock(rootDir), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB); err != nil {
+		f.Close()
+		return nil, fmt.Errorf("hold session commands: %w", err)
+	}
+	return f, nil
+}
+
+// commandsRunning reports whether a command, here or left by an earlier
+// telosd, still holds the root session's exec.lock.
+func commandsRunning(rootDir string) bool {
+	f, err := os.Open(commandsLock(rootDir))
+	if errors.Is(err, os.ErrNotExist) {
+		return false
+	}
+	if err != nil {
+		return true
+	}
+	defer f.Close()
+	return syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil
+}
+
+func commandsLock(rootDir string) string { return filepath.Join(rootDir, "exec.lock") }

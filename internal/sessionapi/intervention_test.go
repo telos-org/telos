@@ -1,6 +1,7 @@
 package sessionapi_test
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -369,48 +370,57 @@ func TestExecStopsTheCommandAtItsLimits(t *testing.T) {
 	})
 }
 
-func TestRecoveryStopsCommandsALostTelosdLeftAndReportsThemUnknown(t *testing.T) {
+// A command can outlive a crashed telosd, even one that clears its
+// environment. Until it stops, the goal cannot resume; recovery stops it.
+func TestACommandThatOutlivesACrashedTelosdKeepsTheGoalPaused(t *testing.T) {
 	srv, store, id := newPausedGoal(t)
-	orphan := exec.Command("sleep", "60") // marked as telosd marks a command
-	orphan.Env = append(os.Environ(), "TELOS_EXEC_ID=cmd-lost")
-	if err := orphan.Start(); err != nil {
+	crashing := exec.Command(os.Args[0], "-test.run=^TestHelperTelosdRunningACommand$")
+	crashing.Env = append(os.Environ(), "TELOS_TEST_ROOT="+store.Root, "TELOS_TEST_SESSION="+id)
+	if err := crashing.Start(); err != nil {
 		t.Fatal(err)
 	}
-	exited := make(chan struct{})
-	go func() { _ = orphan.Wait(); close(exited) }()
-	t.Cleanup(func() { _ = orphan.Process.Kill(); <-exited })
-	// telosd admitted and started the command, then died before settling it.
-	if _, err := sessionapi.MutateManifest(filepath.Join(store.Root, id, "session.json"), func(m *sessionapi.Manifest) error {
-		m.Intervention.Commands = append(m.Intervention.Commands, sessionapi.ExecCommand{
-			ID: "cmd-lost", AdmittedAt: "2026-11-29T14:00:00.000000Z",
-		})
-		return nil
-	}); err != nil {
-		t.Fatal(err)
+	started := filepath.Join(store.Root, id, "workspace", "started")
+	waitFor(t, "the command to start", func() bool { _, err := os.Stat(started); return err == nil })
+	var pid int
+	if text, err := os.ReadFile(started); err != nil || func() error { _, err := fmt.Sscan(string(text), &pid); return err }() != nil {
+		t.Fatalf("command pid %q: %v", text, err)
 	}
+	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+	_ = crashing.Process.Kill()
+	_ = crashing.Wait()
 
+	// This telosd never ran the command, as one restarted after the crash.
+	resume := `{"pause_id":"p1","message":"Done.","operator":"ada@example.com"}`
+	if code, body := operatorCall(t, srv, "POST", "/api/sessions/"+id+"/resume", resume); code != http.StatusConflict {
+		t.Fatalf("resume while the command runs = %d %s, want 409", code, body)
+	}
+	if _, err := os.Stat("/proc/self/fd"); err != nil {
+		return // recovery finds the command's processes through /proc
+	}
 	if err := store.RecoverCommands(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat("/proc/self/environ"); err == nil { // recovery finds processes through /proc
-		select {
-		case <-exited:
-		case <-time.After(10 * time.Second):
-			t.Fatal("recovery left the command running")
-		}
+	if code, body := operatorCall(t, srv, "POST", "/api/sessions/"+id+"/resume", resume); code != http.StatusOK {
+		t.Fatalf("resume after recovery = %d %s", code, body)
 	}
-	if m := readManifest(t, store, id); m.Intervention.Commands[0].Outcome != "unknown" {
-		t.Fatalf("recovered command = %+v", m.Intervention.Commands[0])
+	if note := lastNote(t, store, id); !strings.Contains(note, "outcome is unknown, since telosd lost track of them: cmd-lost.") {
+		t.Fatalf("the resume note lacks the lost command:\n%s", note)
 	}
-	if code, body := operatorCall(t, srv, "POST", "/api/sessions/"+id+"/resume", `{"pause_id":"p1","message":"Done.","operator":"ada@example.com"}`); code != http.StatusOK {
-		t.Fatalf("resume = %d %s", code, body)
+}
+
+// TestHelperTelosdRunningACommand is the telosd that
+// TestACommandThatOutlivesACrashedTelosdKeepsTheGoalPaused kills while it
+// runs a command.
+func TestHelperTelosdRunningACommand(t *testing.T) {
+	root := os.Getenv("TELOS_TEST_ROOT")
+	if root == "" {
+		t.Skip("run by TestACommandThatOutlivesACrashedTelosdKeepsTheGoalPaused")
 	}
-	note := lastNote(t, store, id)
-	for _, part := range []string{"Commands completed while the agents were paused: 0.", "outcome is unknown, since telosd lost track of them: cmd-lost.", "with these ids: cmd-lost."} {
-		if !strings.Contains(note, part) {
-			t.Fatalf("the resume note lacks %q:\n%s", part, note)
-		}
-	}
+	_, err := sessionapi.NewFileStore(root, sessionapi.RuntimeCloud).Exec(context.Background(), os.Getenv("TELOS_TEST_SESSION"), sessionapi.ExecRequest{
+		ID: "cmd-lost", PauseID: "p1", Operator: "ada@example.com", TimeoutS: 120,
+		Argv: []string{"env", "-i", "/bin/sh", "-c", "echo $$ > started; exec /bin/sleep 60"},
+	})
+	t.Fatalf("the command ended before telosd was killed: %v", err)
 }
 
 // Pausing again adds a note to the open pause window and keeps its commands.

@@ -89,7 +89,8 @@ type FileStore struct {
 	OnNote  func(NoteEvent) error
 	runtime SessionRuntime
 	mu      sync.Mutex
-	// execs maps the ID of each command running here to its runningExec.
+	// execs maps the ID of each command running here to its runningExec,
+	// so Stop can stop it.
 	execs sync.Map
 }
 
