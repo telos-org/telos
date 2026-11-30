@@ -395,7 +395,7 @@ func TestPrintCloudSessionDeleteReceiptUsesSessionSummary(t *testing.T) {
 	session := cloud.SessionRecord{
 		ID:            "sess_123",
 		Name:          "auth",
-		State:         "deleted",
+		State:         "archived",
 		PackageRef:    "@telos/auth:1.0.0",
 		PackageDigest: "sha256:abc",
 		CreatedAt:     "then",
@@ -406,8 +406,8 @@ func TestPrintCloudSessionDeleteReceiptUsesSessionSummary(t *testing.T) {
 	printCloudSessionDeleteReceipt(&out, session)
 	text := out.String()
 	for _, want := range []string{
-		"deleted auth",
-		"Status    deleted",
+		"archived auth",
+		"Status    archived",
 		"Goal      sess_123",
 	} {
 		if !strings.Contains(text, want) {
@@ -468,7 +468,7 @@ func TestPrintCloudSessionDeleteJSONOmitsDescribeProgress(t *testing.T) {
 	}
 }
 
-func TestCmdDeleteDeletesCloudSession(t *testing.T) {
+func TestCmdDeleteArchivesCloudSession(t *testing.T) {
 	var deleted bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodDelete || r.URL.Path != "/api/deployments/sess_123" {
@@ -479,7 +479,8 @@ func TestCmdDeleteDeletesCloudSession(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"id":             "sess_123",
 			"name":           "auth",
-			"state":          "deleted",
+			"state":          "archiving",
+			"status":         "working",
 			"package_ref":    "@telos/auth:1.0.0",
 			"package_digest": "sha256:abc",
 			"created_at":     "then",
@@ -496,8 +497,8 @@ func TestCmdDeleteDeletesCloudSession(t *testing.T) {
 		t.Fatal("expected cloud session delete request")
 	}
 	for _, want := range []string{
-		"deleted auth",
-		"Status    deleted",
+		"archiving auth",
+		"Status    working",
 		"Goal      sess_123",
 	} {
 		if !strings.Contains(out, want) {
@@ -1120,6 +1121,26 @@ func TestListGoalsFiltersByStatus(t *testing.T) {
 	out := captureStdout(t, func() { cmdList([]string{"goals", "--filter", "status=blocked"}) })
 	if want := "ID      NAME   STATUS\ngoal_b  inbox  blocked\n"; out != want {
 		t.Fatalf("output = %q, want %q", out, want)
+	}
+}
+
+func TestListGoalsShowsArchivedGoalsOnlyWhenFiltered(t *testing.T) {
+	proposalCLITest(t, map[string]http.HandlerFunc{
+		"GET /api/deployments": respondJSON(map[string]any{"deployments": []any{
+			map[string]any{"id": "goal_a", "name": "reading-list", "status": "working"},
+			map[string]any{"id": "goal_b", "name": "inbox", "status": "archived"},
+		}}),
+	})
+	for _, tt := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"goals"}, "ID      NAME          STATUS\ngoal_a  reading-list  working\n"},
+		{[]string{"goals", "--filter", "status=archived"}, "ID      NAME   STATUS\ngoal_b  inbox  archived\n"},
+	} {
+		if out := captureStdout(t, func() { cmdList(tt.args) }); out != tt.want {
+			t.Fatalf("telos list %v = %q, want %q", tt.args, out, tt.want)
+		}
 	}
 }
 

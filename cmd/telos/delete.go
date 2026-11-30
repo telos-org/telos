@@ -125,8 +125,10 @@ func printCloudSessionDeleteReceiptForContext(
 	contextName string,
 ) {
 	switch session.State {
-	case "deleted":
-		fmt.Fprintf(out, "deleted %s\n\n", session.Name)
+	case "archived":
+		fmt.Fprintf(out, "archived %s\n\n", session.Name)
+	case "archiving":
+		fmt.Fprintf(out, "archiving %s\n\n", session.Name)
 	default:
 		fmt.Fprintf(out, "delete requested for %s\n\n", session.Name)
 	}

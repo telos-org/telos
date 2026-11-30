@@ -421,17 +421,27 @@ func proposalRequiredError(goal *cloud.SessionRecord, specArg string, cause erro
 }
 
 // goalNamed returns the Goal in control's context named name, or nil when
-// there is none.
+// there is none. An archived Goal keeps its name, so it is an error.
 func goalNamed(control *cloud.Client, name string) (*cloud.SessionRecord, error) {
 	goals, err := control.ListSessions()
 	if err != nil {
 		return nil, err
 	}
 	for index := range goals {
+		goal := &goals[index]
 		// Goals shared by link belong to other workspaces.
-		if goals[index].Name == name && goals[index].State != "deleted" && goals[index].AccessSource != "link" {
-			return &goals[index], nil
+		if goal.Name != name || goal.State == "deleted" || goal.AccessSource == "link" {
+			continue
 		}
+		switch goal.State {
+		case "archiving", "archived":
+			return nil, fmt.Errorf("%s (%s) is archived\n"+
+				"To use it again, restore it in the web. To start fresh, delete it permanently there or rename the Goal in your spec.",
+				goal.Name, goal.ID)
+		case "unarchiving":
+			return nil, fmt.Errorf("%s (%s) is being restored\nTry again once it runs.", goal.Name, goal.ID)
+		}
+		return goal, nil
 	}
 	return nil, nil
 }

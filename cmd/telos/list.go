@@ -224,6 +224,12 @@ func listCloudSessions(contextOverride string, jsonOut bool, limit int, wide boo
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}
+	if status == "" {
+		// Archived Goals show only when asked for, with --filter status=archived.
+		cloudSessions = slices.DeleteFunc(cloudSessions, func(session cloud.SessionRecord) bool {
+			return cloudSessionDisplayStatus(session) == "archived"
+		})
+	}
 	cloudSessions = withStatus(cloudSessions, status, cloudSessionDisplayStatus)
 	cloudSessions = limited(cloudSessions, limit)
 	var costs []*goalCost

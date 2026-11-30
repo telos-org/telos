@@ -87,7 +87,7 @@ func usage(out io.Writer) {
 	fmt.Fprintln(out, "  list [KIND]        List Goals, proposals, or comments")
 	fmt.Fprintln(out, "  describe ID        Show a Goal or a proposal")
 	fmt.Fprintln(out, "  logs GOAL          Show recent activity")
-	fmt.Fprintln(out, "  delete ID          Delete a Goal or close a proposal")
+	fmt.Fprintln(out, "  delete ID          Archive a Goal or close a proposal")
 	fmt.Fprintln(out, "  pause GOAL         Stop a Goal's agents; its app keeps running")
 	fmt.Fprintln(out, "  resume GOAL        Restart a paused or blocked Goal's agents")
 	fmt.Fprintln(out, "")
