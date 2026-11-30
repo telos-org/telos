@@ -3131,3 +3131,37 @@ func TestPauseAndResumeRootSession(t *testing.T) {
 		t.Fatalf("list does not report the hold and exec: %+v %v", list, err)
 	}
 }
+
+func TestPauseAndResumeNotesReachTheTranscriptAndLogs(t *testing.T) {
+	srv, store, id := newPausedGoal(t)
+	base := "/api/sessions/" + id
+	for _, step := range []struct{ method, path, body string }{
+		{"PUT", "/pause", `{"paused":false}`}, // Cloud's poll ends no pause window
+		{"POST", "/resume", `{"pause_id":"p1","message":"Fixed the header.","operator":"ada@example.com"}`},
+	} {
+		if code, body := operatorCall(t, srv, step.method, base+step.path, step.body); code != http.StatusOK {
+			t.Fatalf("%s %s = %d %s", step.method, step.path, code, body)
+		}
+	}
+	want := "<external_update>\nSource: pause\n\nada@example.com paused the agents at TIME: Fixing the header by hand.\n</external_update>\n" +
+		"\n## External Update\n\n" +
+		"<external_update>\nSource: resume\n\nada@example.com resumed the agents at TIME: Fixed the header.\n\n" +
+		"While the agents were paused, a person ran no commands.\n</external_update>\n"
+	if !transcriptEndsWith(t, store, id, want) {
+		t.Fatal("the transcript does not end with the pause and resume notes")
+	}
+
+	events, err := store.Events(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var notes []string
+	for _, event := range events {
+		if event.Event == "external_update" {
+			notes = append(notes, fmt.Sprint(event.Data["source"], " by ", event.Data["operator"], ": ", event.Data["message"]))
+		}
+	}
+	if strings.Join(notes, "|") != "pause by ada@example.com: Fixing the header by hand.|resume by ada@example.com: Fixed the header." {
+		t.Fatalf("evidence notes = %q", notes)
+	}
+}
