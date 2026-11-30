@@ -402,7 +402,6 @@ const noteMessageMaxRunes = 4000
 type ExecRequest struct {
 	ID       string   `json:"command_id"`
 	PauseID  string   `json:"pause_id"`
-	Operator string   `json:"operator"`
 	Argv     []string `json:"argv"`
 	StdinB64 string   `json:"stdin_b64,omitempty"`
 	TimeoutS int      `json:"timeout_s,omitempty"`

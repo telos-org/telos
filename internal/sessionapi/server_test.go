@@ -3097,7 +3097,7 @@ func TestPauseAndResumeRootSession(t *testing.T) {
 	for _, tc := range []struct{ method, path, body, token string }{
 		{"PUT", "/api/sessions/sess_root/pause", `{"paused":false}`, rootToken},
 		{"POST", "/api/sessions/sess_root/resume", "", rootToken},
-		{"POST", "/api/sessions/sess_root/exec", `{"command_id":"c1","pause_id":"p1","operator":"ada","argv":["true"]}`, rootToken},
+		{"POST", "/api/sessions/sess_root/exec", `{"command_id":"c1","pause_id":"p1","argv":["true"]}`, rootToken},
 	} {
 		if code, _ := call(tc.method, tc.path, tc.body, tc.token); code != http.StatusForbidden {
 			t.Fatalf("agent token %s %s = %d, want 403", tc.method, tc.path, code)
@@ -3143,9 +3143,9 @@ func TestPauseAndResumeNotesReachTheTranscriptAndLogs(t *testing.T) {
 			t.Fatalf("%s %s = %d %s", step.method, step.path, code, body)
 		}
 	}
-	want := "<external_update>\nSource: pause\n\nada@example.com paused the agents at TIME: Fixing the header by hand.\n</external_update>\n" +
+	want := "<external_update>\nSource: pause\n\nA person paused the agents at TIME: Fixing the header by hand.\n</external_update>\n" +
 		"\n## External Update\n\n" +
-		"<external_update>\nSource: resume\n\nada@example.com resumed the agents at TIME: Fixed the header.\n\n" +
+		"<external_update>\nSource: resume\n\nA person resumed the agents at TIME: Fixed the header.\n\n" +
 		"While the agents were paused, a person ran no commands.\n</external_update>\n"
 	if !transcriptEndsWith(t, store, id, want) {
 		t.Fatal("the transcript does not end with the pause and resume notes")

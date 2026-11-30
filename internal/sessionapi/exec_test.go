@@ -70,7 +70,7 @@ func operatorCall(t *testing.T, srv *httptest.Server, method, path, body string)
 // status, the result and the refusal.
 func execCommand(t *testing.T, srv *httptest.Server, id, commandID string, req sessionapi.ExecRequest) (int, sessionapi.ExecResponse, string) {
 	t.Helper()
-	req.ID, req.Operator = commandID, "ada@example.com"
+	req.ID = commandID
 	if req.PauseID == "" {
 		req.PauseID = "p1"
 	}
@@ -164,12 +164,15 @@ func TestExecRunsInThePausedWorkspaceAndTheResumeNoteCountsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if strings.Contains(string(data), "ada@example.com") {
+		t.Fatalf("exec.jsonl, which the agents read, names the person:\n%s", data)
+	}
 	type record struct {
-		ID, Event, Operator string
-		PauseID             string `json:"pause_id"`
-		StdinB64            string `json:"stdin_b64"`
-		Argv                []string
-		TimeoutS            int `json:"timeout_s"`
+		ID, Event string
+		PauseID   string `json:"pause_id"`
+		StdinB64  string `json:"stdin_b64"`
+		Argv      []string
+		TimeoutS  int `json:"timeout_s"`
 		sessionapi.ExecResponse
 	}
 	var admitted, completed record
@@ -177,7 +180,7 @@ func TestExecRunsInThePausedWorkspaceAndTheResumeNoteCountsIt(t *testing.T) {
 	if len(lines) != 2 || json.Unmarshal([]byte(lines[0]), &admitted) != nil || json.Unmarshal([]byte(lines[1]), &completed) != nil {
 		t.Fatalf("exec.jsonl is not an admitted and a completed record:\n%s", data)
 	}
-	if admitted.ID != "cmd-1" || admitted.Event != "admitted" || admitted.PauseID != "p1" || admitted.Operator != "ada@example.com" ||
+	if admitted.ID != "cmd-1" || admitted.Event != "admitted" || admitted.PauseID != "p1" ||
 		admitted.StdinB64 != req.StdinB64 || len(admitted.Argv) != 3 || admitted.TimeoutS != 60 {
 		t.Fatalf("admitted record = %+v, want the command", admitted)
 	}
@@ -419,7 +422,7 @@ func TestHelperTelosdRunningACommand(t *testing.T) {
 		}
 	}
 	_, err := store.Exec(context.Background(), os.Getenv("TELOS_TEST_SESSION"), sessionapi.ExecRequest{
-		ID: "cmd-lost", PauseID: "p1", Operator: "ada@example.com", TimeoutS: 120, Argv: argv,
+		ID: "cmd-lost", PauseID: "p1", TimeoutS: 120, Argv: argv,
 	})
 	t.Fatalf("the command ended before telosd was killed: %v", err)
 }
@@ -467,7 +470,7 @@ func TestACommandWhoseGroupCannotBeRecordedNeverRuns(t *testing.T) {
 	srv, store, id := newPausedGoal(t)
 	store.BeforeRelease = func() error { return errors.New("disk full") }
 	_, err := store.Exec(context.Background(), id, sessionapi.ExecRequest{
-		ID: "cmd-1", PauseID: "p1", Operator: "ada@example.com", Argv: []string{"touch", "ran"},
+		ID: "cmd-1", PauseID: "p1", Argv: []string{"touch", "ran"},
 	})
 	if err == nil || !strings.Contains(err.Error(), "disk full") {
 		t.Fatalf("exec = %v, want the record's error", err)

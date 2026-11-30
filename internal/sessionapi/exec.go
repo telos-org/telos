@@ -51,7 +51,6 @@ type execRecord struct {
 	Event    string   `json:"event"`
 	TS       string   `json:"ts"`
 	PauseID  string   `json:"pause_id,omitempty"`
-	Operator string   `json:"operator,omitempty"`
 	Argv     []string `json:"argv,omitempty"`
 	TimeoutS int      `json:"timeout_s,omitempty"`
 	StdinB64 string   `json:"stdin_b64,omitempty"`
@@ -71,8 +70,8 @@ func (fs *FileStore) Exec(ctx context.Context, id string, req ExecRequest) (*Exe
 	switch {
 	case len(req.Argv) == 0 || req.Argv[0] == "":
 		return nil, refusal{ErrInvalidRequest, "The argv field must name a program to run."}
-	case req.ID == "" || req.PauseID == "" || req.Operator == "":
-		return nil, refusal{ErrInvalidRequest, "The command_id, pause_id and operator fields are required."}
+	case req.ID == "" || req.PauseID == "":
+		return nil, refusal{ErrInvalidRequest, "The command_id and pause_id fields are required."}
 	case req.TimeoutS < 0 || req.TimeoutS > execMaxTimeoutS:
 		return nil, refusal{ErrInvalidRequest, fmt.Sprintf("The timeout_s field must be from 1 to %d, or 0 or left out for %d.", execMaxTimeoutS, execDefaultTimeoutS)}
 	case err != nil:
@@ -83,7 +82,7 @@ func (fs *FileStore) Exec(ctx context.Context, id string, req ExecRequest) (*Exe
 	command := ExecCommand{ID: req.ID, AdmittedAt: noteTime()}
 	timeoutS := cmp.Or(req.TimeoutS, execDefaultTimeoutS)
 	admitted, err := json.Marshal(execRecord{ID: req.ID, Event: "admitted", TS: command.AdmittedAt, PauseID: req.PauseID,
-		Operator: req.Operator, Argv: req.Argv, TimeoutS: timeoutS, StdinB64: req.StdinB64})
+		Argv: req.Argv, TimeoutS: timeoutS, StdinB64: req.StdinB64})
 	if err != nil {
 		return nil, err
 	}

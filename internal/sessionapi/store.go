@@ -1099,8 +1099,10 @@ func handoffSummary(in *Intervention) string {
 // entry in the transcript and an event in the evidence. If it fails, the
 // caller changes nothing.
 func (fs *FileStore) leaveNote(id string, m *Manifest, source string, note Note, now, extra string) error {
+	// The agents learn what a person did and said, not who they are: the
+	// operator goes only to the evidence, for the people reading it.
 	verb := map[string]string{"pause": "paused", "resume": "resumed"}[source]
-	text := fmt.Sprintf("%s %s the agents at %s: %s", note.Operator, verb, now, strings.TrimSpace(note.Message))
+	text := fmt.Sprintf("A person %s the agents at %s: %s", verb, now, strings.TrimSpace(note.Message))
 	if extra != "" {
 		text += "\n\n" + extra
 	}
