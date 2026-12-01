@@ -109,6 +109,7 @@ func TestTopLevelUsageMentionsHelpAndVersion(t *testing.T) {
 		"delete ID          Delete a Goal or close a proposal",
 		"pause GOAL         Stop a Goal's agents; its app keeps running",
 		"resume GOAL        Restart a paused or blocked Goal's agents",
+		"exec GOAL -- CMD   Run a command in a paused Goal's workspace",
 		"pull ID|PACKAGE    Download a Goal, a proposal, or a package",
 		"version            Show version",
 		"update [VERSION]   Update installed Telos components to one release",

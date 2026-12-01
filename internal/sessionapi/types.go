@@ -365,11 +365,58 @@ type Session struct {
 	Issue          *Issue                 `json:"issue,omitempty"`
 	// Paused is always sent, so callers can tell runtimes that support pausing.
 	Paused bool `json:"paused"`
+	// Exec is always true, so callers can tell runtimes that take pause and
+	// resume notes and run POST /api/sessions/{id}/exec.
+	Exec bool `json:"exec"`
+	// AgentsRunning reports, while a person has paused the goal, that its
+	// agents have not stopped yet, so Exec would be refused.
+	AgentsRunning bool `json:"agents_running,omitempty"`
+	// PauseID names the person's pause window open on the goal, which holds
+	// its agents whatever Paused says.
+	PauseID string `json:"pause_id,omitempty"`
 }
 
-// SessionPauseRequest is the body of PUT /api/sessions/{id}/pause.
+// SessionPauseRequest is the body of PUT /api/sessions/{id}/pause. Cloud's
+// status poll sends Paused alone. A person's pause also sends a Note, which
+// opens the pause window PauseID, or adds to it when it is already open.
 type SessionPauseRequest struct {
 	Paused *bool `json:"paused"`
+	Note
+}
+
+// Note is what a person tells the agents when they pause or resume a goal.
+// Operator is the person, such as their email. It is also the body of POST
+// /api/sessions/{id}/resume, which may be empty; there PauseID names the pause
+// window the resume closes, if any.
+type Note struct {
+	Message  string `json:"message,omitempty"`
+	Operator string `json:"operator,omitempty"`
+	PauseID  string `json:"pause_id,omitempty"`
+}
+
+// noteMessageMaxRunes is the longest message a person may leave the agents.
+const noteMessageMaxRunes = 4000
+
+// ExecRequest is the body of POST /api/sessions/{id}/exec. The command runs,
+// with no shell, in the agents' workspace during the pause window PauseID.
+type ExecRequest struct {
+	ID       string   `json:"command_id"`
+	PauseID  string   `json:"pause_id"`
+	Argv     []string `json:"argv"`
+	StdinB64 string   `json:"stdin_b64,omitempty"`
+	TimeoutS int      `json:"timeout_s,omitempty"`
+}
+
+// ExecResponse is a finished command. ExitCode is 128 plus the signal when a
+// signal ended it. A Truncated flag says the stream was cut at 24 MiB.
+type ExecResponse struct {
+	ExitCode        int    `json:"exit_code"`
+	StdoutB64       string `json:"stdout_b64"`
+	StderrB64       string `json:"stderr_b64"`
+	StdoutTruncated bool   `json:"stdout_truncated"`
+	StderrTruncated bool   `json:"stderr_truncated"`
+	TimedOut        bool   `json:"timed_out"`
+	DurationMS      int64  `json:"duration_ms"`
 }
 
 // --------- Response types ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -396,7 +443,10 @@ type SessionListItem struct {
 	Reconciliation *SessionReconciliation `json:"reconciliation,omitempty"`
 	Issue          *Issue                 `json:"issue,omitempty"`
 	// Paused is always sent, so callers can tell runtimes that support pausing.
-	Paused bool `json:"paused"`
+	Paused        bool   `json:"paused"`
+	Exec          bool   `json:"exec"`
+	AgentsRunning bool   `json:"agents_running,omitempty"`
+	PauseID       string `json:"pause_id,omitempty"`
 }
 
 // SessionListResponse wraps GET /api/sessions.
@@ -435,6 +485,9 @@ func SessionListItemFromSession(session Session) SessionListItem {
 		Reconciliation:     session.Reconciliation,
 		Issue:              session.Issue,
 		Paused:             session.Paused,
+		Exec:               session.Exec,
+		AgentsRunning:      session.AgentsRunning,
+		PauseID:            session.PauseID,
 	}
 }
 
@@ -460,6 +513,9 @@ func (item SessionListItem) AsSession() Session {
 		Reconciliation:     item.Reconciliation,
 		Issue:              item.Issue,
 		Paused:             item.Paused,
+		Exec:               item.Exec,
+		AgentsRunning:      item.AgentsRunning,
+		PauseID:            item.PauseID,
 	}
 }
 

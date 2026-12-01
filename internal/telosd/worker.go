@@ -79,6 +79,13 @@ func runSessionWorker(
 		}
 		desired := manifest.Desired
 		result, err := runSession(sessionDir)
+		if errors.Is(err, sessionapi.ErrExecutionBusy) && !once {
+			// Agents of an earlier run are still stopping; check again soon.
+			if waitForNextCycle(wake, stop, holdRecheckInterval) {
+				return 0, nil
+			}
+			continue
+		}
 		if err == nil && result.GameResult == game.GameStopped && !once {
 			// Agents stopped for a hold, even one lifted since, wait it out like
 			// any hold, so an accepted root keeps its schedule; an operator stop
