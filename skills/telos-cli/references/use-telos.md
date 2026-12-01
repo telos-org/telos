@@ -299,24 +299,24 @@ Only workspace admins can pause or resume a Goal. A Goal can be paused while it'
 
 ## Exec
 
-While a Goal is [paused](#pause), you can run commands in its workspace with `telos exec`. Everything after `--` is the command:
+While a Goal is [paused](#pause), you can run commands in its workspace with `telos exec`. Everything after `--` is the command. Use it as a last resort, for edge cases and investigation:
 
 ```console
-$ telos exec g_c7d2f0a4e8 -- sed -i 's/limit 10/limit 50/' src/books.js
+$ telos exec g_c7d2f0a4e8 -- rm logs/debug.log
 ```
 
-The command runs without a shell. To use pipes or `&&`, wrap it in one: `telos exec g_c7d2f0a4e8 -- sh -c 'npm test && npm run lint'`.
+The command runs without a shell. To use pipes or `&&`, wrap it in one: `telos exec g_c7d2f0a4e8 -- sh -c 'npm test && npm run lint'`. Each call runs one command and returns its output; creating an interactive terminal is currently unsupported.
 
 | Option | What it does |
 |---|---|
-| `--timeout D` | How long the command can run, from `1s` to `80s`. The default is `1m`. |
+| `--timeout D` | How long the command can run, in seconds or minutes, such as `30s` or `1m`, from `1s` to `80s`. The default is `1m`. |
 | `--stdin FILE` | Sends `FILE` to the command as its input. Use `-` to send your terminal's input. Up to 2 MiB. |
 | `--json` | Prints the result as JSON. |
 
-When you resume, tell the agents what you changed, so they can keep your changes and don't rerun your commands.
+The agents see every command you ran when you resume. In your resume message, tell them why you made the change:
 
 ```console
-$ telos resume g_c7d2f0a4e8 -m "Raised the page size to 50 in src/books.js."
+$ telos resume g_c7d2f0a4e8 -m "logs/debug.log had filled the disk."
 Resumed g_c7d2f0a4e8
 ```
 
