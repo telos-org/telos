@@ -219,7 +219,7 @@ func followCloudLogs(
 		if err != nil {
 			return err
 		}
-		if cloudSessionDisplayStatus(*goal) == "stopped" {
+		if status := cloudSessionDisplayStatus(*goal); status == "stopped" || status == "archived" {
 			return nil
 		}
 	}
