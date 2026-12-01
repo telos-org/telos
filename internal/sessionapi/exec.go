@@ -99,7 +99,7 @@ func (fs *FileStore) Exec(ctx context.Context, id string, req ExecRequest) (*Exe
 		return nil, err
 	}
 	launched := func(group int) error {
-		record := func(c *ExecCommand) { c.Group, c.Boot = group, bootID() }
+		record := func(c *ExecCommand) { c.Group, c.Boot = group, BootID() }
 		_, err := fs.mutateRoot(id, func(m *Manifest) error { return setCommand(m, command.ID, record) })
 		if err == nil && fs.BeforeRelease != nil {
 			err = fs.BeforeRelease()
@@ -148,6 +148,8 @@ func (fs *FileStore) admit(id string, m *Manifest, pauseID string, command ExecC
 		return refusal{ErrConflict, notPausedDetail}
 	case slices.ContainsFunc(in.Commands, func(c ExecCommand) bool { return c.ID == command.ID }):
 		return refusal{ErrConflict, "A command with this command_id was already admitted."}
+	case fs.anyUnder(id, stoppedUncleanly):
+		return refusal{ErrConflict, uncleanStopDetail}
 	case fs.agentsRunning(id):
 		return refusal{ErrConflict, "The agents are still stopping. Try again in a few seconds."}
 	case unfinished(in) >= execMaxRunning:
@@ -160,9 +162,18 @@ func (fs *FileStore) admit(id string, m *Manifest, pauseID string, command ExecC
 	return nil
 }
 
+// uncleanStopDetail refuses Exec on a goal whose agents may have left a
+// program running; see stoppedUncleanly.
+const uncleanStopDetail = "The agents stopped unexpectedly and may have left a program running in the workspace. " +
+	"Exec is unavailable on this goal until its machine restarts. You can still resume the goal."
+
 // agentsRunning reports whether a worker of the root session, or of any
 // session under it, still holds its execution lock.
-func (fs *FileStore) agentsRunning(rootID string) bool {
+func (fs *FileStore) agentsRunning(rootID string) bool { return fs.anyUnder(rootID, executionRunning) }
+
+// anyUnder reports whether is holds for the root session or any session under
+// it, and assumes it does when it cannot list them.
+func (fs *FileStore) anyUnder(rootID string, is func(dir string, m *Manifest) bool) bool {
 	entries, err := os.ReadDir(fs.Root)
 	if err != nil {
 		return true
@@ -173,7 +184,7 @@ func (fs *FileStore) agentsRunning(rootID string) bool {
 		if err != nil {
 			continue
 		}
-		if _, rootDir := ReadRootManifest(dir); filepath.Base(rootDir) == rootID && executionRunning(dir, m) {
+		if _, rootDir := ReadRootManifest(dir); filepath.Base(rootDir) == rootID && is(dir, m) {
 			return true
 		}
 	}

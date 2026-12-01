@@ -45,6 +45,28 @@ type Manifest struct {
 	// until Resume hands off to the agents. It holds the agents on its own,
 	// so lifting Paused never ends it.
 	Intervention *Intervention `json:"intervention,omitempty"`
+	// UncleanStop is the last epoch whose worker died before it stopped its
+	// agents; see stoppedUncleanly.
+	UncleanStop *UncleanStop `json:"unclean_stop,omitempty"`
+}
+
+// UncleanStop names an epoch whose worker died before it stopped its agents,
+// and the boot of the machine it ran in: until that machine restarts, a
+// program the agents started may still be writing the workspace.
+type UncleanStop struct {
+	Epoch int    `json:"epoch"`
+	Boot  string `json:"boot,omitempty"`
+}
+
+// RecordUncleanStop records that the open epoch's worker died before it
+// stopped its agents. A worker that takes over the epoch calls it, so its own
+// clean finish cannot hide that.
+func (m *Manifest) RecordUncleanStop(open *Epoch) {
+	stop := &UncleanStop{Epoch: open.ID}
+	if open.Runner != nil {
+		stop.Boot = open.Runner.Boot
+	}
+	m.UncleanStop = stop
 }
 
 // Intervention is one pause window. PauseID is Cloud's name for it.
@@ -208,6 +230,8 @@ type Runner struct {
 	StartedAt    string  `json:"started_at,omitempty"`
 	FinishedAt   *string `json:"finished_at,omitempty"`
 	Status       string  `json:"status,omitempty"`
+	// Boot is the boot of the machine the runner started in.
+	Boot string `json:"boot,omitempty"`
 }
 
 type ScopedToken struct {

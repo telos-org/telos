@@ -45,11 +45,26 @@ func executionRunning(sessionDir string, m *Manifest) bool {
 	return syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB) != nil
 }
 
+// stoppedUncleanly reports that a worker of the session died, since this
+// machine last booted, before it stopped its agents. A program they started
+// may have closed its copy of the execution lock and still be writing the
+// workspace, and telosd does not know its processes, so only a restart of the
+// machine shows it is gone. An open epoch that no worker holds is one such
+// death; a worker that takes over that epoch records it as the UncleanStop.
+func stoppedUncleanly(sessionDir string, m *Manifest) bool {
+	boot := BootID()
+	if stop := m.UncleanStop; stop != nil && stop.Boot == boot {
+		return true
+	}
+	open := m.OpenEpoch()
+	return open != nil && open.Runner != nil && open.Runner.Boot == boot && !executionRunning(sessionDir, m)
+}
+
 // commandGroup returns the process group a command may have left running:
 // none if it never had one, or had it before this machine last booted, where
 // Linux names the boot, since the number then belongs to another process.
 func commandGroup(c ExecCommand) int {
-	if boot := bootID(); c.Group > 0 && boot != "" && c.Boot == boot {
+	if boot := BootID(); c.Group > 0 && boot != "" && c.Boot == boot {
 		return c.Group
 	}
 	return 0
@@ -57,7 +72,8 @@ func commandGroup(c ExecCommand) int {
 
 func groupAlive(group int) bool { return !errors.Is(syscall.Kill(-group, 0), syscall.ESRCH) }
 
-func bootID() string {
+// BootID names this boot of the machine on Linux, and is empty elsewhere.
+func BootID() string {
 	id, _ := os.ReadFile("/proc/sys/kernel/random/boot_id")
 	return strings.TrimSpace(string(id))
 }

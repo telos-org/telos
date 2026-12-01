@@ -1,13 +1,17 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/telos-org/telos/internal/game"
 	"github.com/telos-org/telos/internal/platform"
@@ -1665,5 +1669,133 @@ func TestRunDoesNothingWhileHeldOrWhileExecutionIsBusy(t *testing.T) {
 	execution.Close()
 	if result, err := RunLocalSessionWithExecutor(session.SessionDir, exec); err != nil || result.GameResult != game.GameSuccess {
 		t.Fatalf("run once free = %+v, %v", result, err)
+	}
+}
+
+// An agent's program that closes its copy of the execution lock, as Node and
+// Python child processes do, outlives a worker that dies before stopping its
+// agents. Exec on the goal stays refused until the machine restarts, and a
+// replacement worker, paused or finishing cleanly, does not clear that.
+func TestExecStaysRefusedAfterAWorkerDiesUntilTheMachineRestarts(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	t.Setenv("TELOS_OUTPUT_ROOT", filepath.Join(dir, "telos-output"))
+	store := sessionapi.NewFileStore(filepath.Join(dir, "sessions"), sessionapi.RuntimeCloud)
+	created, err := store.UpdateSpec("cli-test", sessionapi.SessionSpecUpdateRequest{
+		SpecMarkdown: "---\nversion: 0.1.0\nname: cli-test\nplatform: cloud\n---\n# CLI Test\n\nTest body.",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := created.Session.SessionID
+	sessionDir := filepath.Join(store.Root, id)
+	crashing := exec.Command(os.Args[0], "-test.run=^TestHelperWorkerThatDies$")
+	crashing.Env = append(os.Environ(), "TELOS_TEST_SESSION_DIR="+sessionDir)
+	if err := crashing.Start(); err != nil {
+		t.Fatal(err)
+	}
+	var program int
+	for deadline := time.Now().Add(10 * time.Second); program == 0; time.Sleep(20 * time.Millisecond) {
+		text, _ := os.ReadFile(filepath.Join(sessionDir, "program"))
+		if _, err := fmt.Sscan(string(text), &program); err != nil && time.Now().After(deadline) {
+			t.Fatal("the agent's program never started")
+		}
+	}
+	t.Cleanup(func() { _ = syscall.Kill(-program, syscall.SIGKILL) })
+	_ = crashing.Wait()
+	if err := syscall.Kill(program, 0); err != nil {
+		t.Fatalf("the agent's program did not outlive its worker: %v", err)
+	}
+	execution, err := sessionapi.AcquireExecution(sessionDir)
+	if err != nil {
+		t.Fatalf("the program still holds the execution lock: %v", err)
+	}
+	execution.Close()
+
+	note := func(pauseID string) sessionapi.Note {
+		return sessionapi.Note{Message: "Fixing it by hand.", Operator: "ada", PauseID: pauseID}
+	}
+	runExec := func(pauseID, commandID string) error {
+		t.Helper()
+		_, err := store.Exec(context.Background(), id, sessionapi.ExecRequest{ID: commandID, PauseID: pauseID, Argv: []string{"true"}, TimeoutS: 5})
+		return err
+	}
+	refused := func(when string, err error) {
+		t.Helper()
+		if !errors.Is(err, sessionapi.ErrConflict) || !strings.Contains(err.Error(), "stopped unexpectedly") {
+			t.Fatalf("exec %s = %v, want the unclean stop refusal", when, err)
+		}
+	}
+	if _, err := store.Pause(id, true, note("p1")); err != nil {
+		t.Fatal(err)
+	}
+	refused("after the worker died", runExec("p1", "cmd-1"))
+
+	fake := &fakeExecutor{verifierResult: game.TurnResult{Role: "verifier", Status: game.StatusConcede, Logs: "<status>CONCEDE</status>"}}
+	if result, err := RunLocalSessionWithExecutor(sessionDir, fake); err != nil || result.GameResult != game.GameStopped {
+		t.Fatalf("replacement run while paused = %+v, %v", result, err)
+	}
+	refused("after a replacement worker saw the pause", runExec("p1", "cmd-2"))
+	if _, err := store.Resume(id, note("p1")); err != nil {
+		t.Fatalf("resume = %v", err)
+	}
+	if _, err := store.Pause(id, false, sessionapi.Note{}); err != nil { // as Cloud lifts its pause
+		t.Fatal(err)
+	}
+	if result, err := RunLocalSessionWithExecutor(sessionDir, fake); err != nil || result.GameResult != game.GameSuccess {
+		t.Fatalf("replacement run = %+v, %v", result, err)
+	}
+	path := filepath.Join(sessionDir, "session.json")
+	if m, _ := sessionapi.ReadManifest(path); m.OpenEpoch() != nil {
+		t.Fatal("the replacement worker left its epoch open")
+	}
+	if _, err := store.Pause(id, true, note("p2")); err != nil {
+		t.Fatal(err)
+	}
+	refused("after a replacement worker finished cleanly", runExec("p2", "cmd-3"))
+
+	// A restart of the machine is the boot the unclean stop names ending.
+	if _, err := sessionapi.MutateManifest(path, func(m *sessionapi.Manifest) error {
+		m.UncleanStop.Boot = "an-earlier-boot"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := runExec("p2", "cmd-4"); err != nil {
+		t.Fatalf("exec after the machine restarted = %v", err)
+	}
+}
+
+// TestHelperWorkerThatDies is the worker the test above kills: it opens an
+// epoch and starts an agent's program that closes the execution lock, then
+// dies without stopping it.
+func TestHelperWorkerThatDies(t *testing.T) {
+	dir := os.Getenv("TELOS_TEST_SESSION_DIR")
+	if dir == "" {
+		t.Skip("run by TestExecStaysRefusedAfterAWorkerDiesUntilTheMachineRestarts")
+	}
+	execution, err := sessionapi.AcquireExecution(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest, err := sessionapi.ReadManifest(filepath.Join(dir, "session.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sessionworker.StartEpoch(dir, manifest); err != nil {
+		t.Fatal(err)
+	}
+	program := exec.Command("/bin/sh", "-c", "exec 3<&-; echo $$ > program; while :; do echo x >> out; sleep 0.05; done")
+	program.Dir = dir
+	program.ExtraFiles = []*os.File{execution}
+	program.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := program.Start(); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "program")); err == nil {
+			_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
