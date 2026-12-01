@@ -666,24 +666,18 @@ func (c *Client) GetSession(sessionID string) (*SessionRecord, error) {
 	return getJSONWithRetry[SessionRecord](context.Background(), c, "/api/deployments/"+url.PathEscape(sessionID))
 }
 
-// PauseSession stops a Goal's agents until ResumeSession. The message tells
-// the agents why. Workspace admins only.
-func (c *Client) PauseSession(sessionID, message string) (*SessionRecord, error) {
-	return c.postSession(sessionID, "pause", message)
+// PauseSession stops a Goal's agents until ResumeSession. Workspace admins only.
+func (c *Client) PauseSession(sessionID string) (*SessionRecord, error) {
+	return c.postSession(sessionID, "pause")
 }
 
 // ResumeSession lifts a pause and has the runtime check a blocked Goal again.
-// The message tells the agents what changed and what to do next.
-func (c *Client) ResumeSession(sessionID, message string) (*SessionRecord, error) {
-	return c.postSession(sessionID, "resume", message)
+func (c *Client) ResumeSession(sessionID string) (*SessionRecord, error) {
+	return c.postSession(sessionID, "resume")
 }
 
-func (c *Client) postSession(sessionID, action, message string) (*SessionRecord, error) {
-	body, err := json.Marshal(map[string]string{"message": message})
-	if err != nil {
-		return nil, err
-	}
-	resp, err := c.do("POST", "/api/deployments/"+url.PathEscape(sessionID)+"/"+action, body)
+func (c *Client) postSession(sessionID, action string) (*SessionRecord, error) {
+	resp, err := c.do("POST", "/api/deployments/"+url.PathEscape(sessionID)+"/"+action, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -696,41 +690,6 @@ func (c *Client) postSession(sessionID, action, message string) (*SessionRecord,
 		return nil, err
 	}
 	return &response, nil
-}
-
-// Exec runs argv, with no shell, in a paused Goal's workspace and returns the
-// command's result once it has finished or reached its time limit. A nonzero
-// exit code is a result, not an error. It is sent once: a lost answer may
-// follow a command that ran.
-func (c *Client) Exec(goalID string, argv []string, stdin []byte, timeout time.Duration) (*sessionapi.ExecResponse, error) {
-	body, err := json.Marshal(map[string]any{
-		"argv":      argv,
-		"stdin_b64": base64.StdEncoding.EncodeToString(stdin),
-		"timeout_s": int((timeout + time.Second - 1) / time.Second),
-	})
-	if err != nil {
-		return nil, err
-	}
-	// The answer comes when the command ends, so wait out its time limit on
-	// top of the usual timeout.
-	waiting, httpClient := *c, *c.HTTP
-	if httpClient.Timeout > 0 {
-		httpClient.Timeout += timeout
-	}
-	waiting.HTTP = &httpClient
-	resp, err := waiting.do(http.MethodPost, "/api/deployments/"+url.PathEscape(goalID)+"/exec", body)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, readError(resp)
-	}
-	var result sessionapi.ExecResponse
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return nil, err
-	}
-	return &result, nil
 }
 
 func (c *Client) DeleteSession(sessionID string) (*SessionRecord, error) {

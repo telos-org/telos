@@ -56,8 +56,6 @@ func main() {
 		cmdPause(os.Args[2:])
 	case "resume":
 		cmdResume(os.Args[2:])
-	case "exec":
-		cmdExec(os.Args[2:])
 	case "pull":
 		cmdPull(os.Args[2:])
 	case "login":
@@ -92,7 +90,6 @@ func usage(out io.Writer) {
 	fmt.Fprintln(out, "  delete ID          Delete a Goal or close a proposal")
 	fmt.Fprintln(out, "  pause GOAL         Stop a Goal's agents; its app keeps running")
 	fmt.Fprintln(out, "  resume GOAL        Restart a paused or blocked Goal's agents")
-	fmt.Fprintln(out, "  exec GOAL -- CMD   Run a command in a paused Goal's workspace")
 	fmt.Fprintln(out, "")
 	fmt.Fprintln(out, "other commands:")
 	_, hostedSession := rootSessionContext()

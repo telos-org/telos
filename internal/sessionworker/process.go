@@ -301,9 +301,6 @@ func StartEpochWithRunner(sessionDir string, manifest *sessionapi.Manifest, pid 
 			return ErrSessionStopped
 		}
 		if open := m.OpenEpoch(); open != nil {
-			// This worker holds the execution lock, so the one that opened
-			// the epoch died before it stopped its agents.
-			m.RecordUncleanStop(open)
 			epochID = open.ID
 			return nil
 		}
@@ -333,7 +330,6 @@ func RunnerIdentity(pid int) sessionapi.Runner {
 		PID:       pid,
 		PGID:      pid,
 		StartedAt: time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
-		Boot:      sessionapi.BootID(),
 	}
 }
 

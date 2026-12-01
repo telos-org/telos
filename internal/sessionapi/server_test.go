@@ -3097,7 +3097,6 @@ func TestPauseAndResumeRootSession(t *testing.T) {
 	for _, tc := range []struct{ method, path, body, token string }{
 		{"PUT", "/api/sessions/sess_root/pause", `{"paused":false}`, rootToken},
 		{"POST", "/api/sessions/sess_root/resume", "", rootToken},
-		{"POST", "/api/sessions/sess_root/exec", `{"command_id":"c1","pause_id":"p1","argv":["true"]}`, rootToken},
 	} {
 		if code, _ := call(tc.method, tc.path, tc.body, tc.token); code != http.StatusForbidden {
 			t.Fatalf("agent token %s %s = %d, want 403", tc.method, tc.path, code)
@@ -3127,41 +3126,7 @@ func TestPauseAndResumeRootSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	if err := json.NewDecoder(resp.Body).Decode(&list); err != nil || len(list.Sessions) != 1 || !list.Sessions[0].Paused || !list.Sessions[0].Exec {
-		t.Fatalf("list does not report the hold and exec: %+v %v", list, err)
-	}
-}
-
-func TestPauseAndResumeNotesReachTheTranscriptAndLogs(t *testing.T) {
-	srv, store, id := newPausedGoal(t)
-	base := "/api/sessions/" + id
-	for _, step := range []struct{ method, path, body string }{
-		{"PUT", "/pause", `{"paused":false}`}, // Cloud's poll ends no pause window
-		{"POST", "/resume", `{"pause_id":"p1","message":"Fixed the header.","operator":"ada@example.com"}`},
-	} {
-		if code, body := operatorCall(t, srv, step.method, base+step.path, step.body); code != http.StatusOK {
-			t.Fatalf("%s %s = %d %s", step.method, step.path, code, body)
-		}
-	}
-	want := "<external_update>\nSource: pause\n\nA person paused the agents at TIME: Fixing the header by hand.\n</external_update>\n" +
-		"\n## External Update\n\n" +
-		"<external_update>\nSource: resume\n\nA person resumed the agents at TIME: Fixed the header.\n\n" +
-		"While the agents were paused, a person ran no commands.\n</external_update>\n"
-	if !transcriptEndsWith(t, store, id, want) {
-		t.Fatal("the transcript does not end with the pause and resume notes")
-	}
-
-	events, err := store.Events(id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var notes []string
-	for _, event := range events {
-		if event.Event == "external_update" {
-			notes = append(notes, fmt.Sprint(event.Data["source"], " by ", event.Data["operator"], ": ", event.Data["message"]))
-		}
-	}
-	if strings.Join(notes, "|") != "pause by ada@example.com: Fixing the header by hand.|resume by ada@example.com: Fixed the header." {
-		t.Fatalf("evidence notes = %q", notes)
+	if err := json.NewDecoder(resp.Body).Decode(&list); err != nil || len(list.Sessions) != 1 || !list.Sessions[0].Paused {
+		t.Fatalf("list does not report the hold: %+v %v", list, err)
 	}
 }
