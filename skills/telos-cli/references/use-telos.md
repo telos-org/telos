@@ -284,18 +284,41 @@ On a Goal that requires proposals, propose the change instead. See [Proposals](p
 To stop the harness working on a Goal, you can pause it with:
 
 ```console
-$ telos pause g_c7d2f0a4e8
+$ telos pause g_c7d2f0a4e8 -m "Pausing to review spending."
 Paused g_c7d2f0a4e8
 ```
 
 The service keeps running while the Goal is paused. To resume the harness, run:
 
 ```console
-$ telos resume g_c7d2f0a4e8
+$ telos resume g_c7d2f0a4e8 -m "Resuming after spending review."
 Resumed g_c7d2f0a4e8
 ```
 
 Only workspace admins can pause or resume a Goal. A Goal can be paused while it's `working`, `ready` or `retrying`, and resumed while it's `paused` or blocked by its spec.
+
+## Exec
+
+While a Goal is [paused](#pause), you can run commands in its workspace with `telos exec`. Everything after `--` is the command:
+
+```console
+$ telos exec g_c7d2f0a4e8 -- sed -i 's/limit 10/limit 50/' src/books.js
+```
+
+The command runs without a shell. To use pipes or `&&`, wrap it in one: `telos exec g_c7d2f0a4e8 -- sh -c 'npm test && npm run lint'`.
+
+| Option | What it does |
+|---|---|
+| `--timeout D` | How long the command can run, from `1s` to `80s`. The default is `1m`. |
+| `--stdin FILE` | Sends `FILE` to the command as its input. Use `-` to send your terminal's input. Up to 2 MiB. |
+| `--json` | Prints the result as JSON. |
+
+When you resume, tell the agents what you changed, so they can keep your changes and don't rerun your commands.
+
+```console
+$ telos resume g_c7d2f0a4e8 -m "Raised the page size to 50 in src/books.js."
+Resumed g_c7d2f0a4e8
+```
 
 ## Delete
 
