@@ -299,13 +299,16 @@ Only workspace admins can pause or resume a Goal. A Goal can be paused while it'
 
 ## Exec
 
-While a Goal is [paused](#pause), you can run commands in its workspace with `telos exec`. Everything after `--` is the command. Use it as a last resort, for edge cases and investigation:
+While a Goal is [paused](#pause), you can run commands in its workspace with `telos exec`. Everything after `--` is the command.
+
+> IMPORTANT: Use Exec as a last resort for investigations and hotfixes. Manual changes can cause state drift that conflicts with the goal spec. You as the user are responsible for communicating the reason for `exec` operations in the respective `pause` and `resume` invocations, and editing the goal spec as needed.
+
 
 ```console
 $ telos exec g_c7d2f0a4e8 -- rm logs/debug.log
 ```
 
-The command runs without a shell. To use pipes or `&&`, wrap it in one: `telos exec g_c7d2f0a4e8 -- sh -c 'npm test && npm run lint'`. Each call runs one command and returns its output; creating an interactive terminal is currently unsupported.
+Each invocation runs one command (without a shell). To use pipes or `&&`, wrap it in one: `telos exec g_c7d2f0a4e8 -- sh -c 'npm test && npm run lint'`. Attaching an interactive terminal is currently unsupported.
 
 | Option | What it does |
 |---|---|
@@ -313,7 +316,7 @@ The command runs without a shell. To use pipes or `&&`, wrap it in one: `telos e
 | `--stdin FILE` | Sends `FILE` to the command as its input. Use `-` to send your terminal's input. Up to 2 MiB. |
 | `--json` | Prints the result as JSON. |
 
-The agents see every command you ran when you resume. In your resume message, tell them why you made the change:
+In your resume message, explain what you changed and why.
 
 ```console
 $ telos resume g_c7d2f0a4e8 -m "logs/debug.log had filled the disk."
