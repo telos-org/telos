@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 )
 
 type InferenceConnection struct {
@@ -35,25 +34,6 @@ type InferenceSummary struct {
 	Provider       string `json:"provider,omitempty"`
 	Model          string `json:"model,omitempty"`
 	ConnectionName string `json:"connection_name,omitempty"`
-}
-
-// DeploymentInference is the deployment's desired settings. Applied reports
-// whether the Goal's runtime has stored them for its next turn.
-type DeploymentInference struct {
-	Inference     InferenceSummary    `json:"inference"`
-	Selection     *InferenceSelection `json:"selection,omitempty"`
-	AgentModel    string              `json:"agent_model"`
-	AgentThinking string              `json:"agent_thinking"`
-	Generation    int                 `json:"generation"`
-	Applied       bool                `json:"applied"`
-}
-
-func (c *Client) GetDeploymentInference(id string) (*DeploymentInference, error) {
-	var state DeploymentInference
-	if err := c.inferenceJSON("/api/deployments/"+url.PathEscape(id)+"/inference", &state); err != nil {
-		return nil, err
-	}
-	return &state, nil
 }
 
 func (c *Client) ListInferenceConnections() ([]InferenceConnection, error) {

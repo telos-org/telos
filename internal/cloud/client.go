@@ -77,18 +77,22 @@ type SessionRecord struct {
 	Reason  string `json:"reason,omitempty"`
 	Message string `json:"message,omitempty"`
 	// StatusReason is what Clouds before the rename send instead of Message.
-	StatusReason      string            `json:"status_reason,omitempty"`
-	LastRetryAt       string            `json:"last_retry_at,omitempty"`
-	NextRetryAt       string            `json:"next_retry_at,omitempty"`
-	PackageRef        string            `json:"package_ref"`
-	PackageDigest     string            `json:"package_digest"`
-	CurrentRevisionID string            `json:"current_revision_id,omitempty"`
-	RuntimeVersion    *string           `json:"runtime_version,omitempty"`
-	AgentModel        string            `json:"agent_model,omitempty"`
-	AgentThinking     string            `json:"agent_thinking,omitempty"`
-	Inference         *InferenceSummary `json:"inference,omitempty"`
-	Billing           *GoalBilling      `json:"billing,omitempty"`
-	AccessSource      string            `json:"access_source,omitempty"`
+	StatusReason        string              `json:"status_reason,omitempty"`
+	LastRetryAt         string              `json:"last_retry_at,omitempty"`
+	NextRetryAt         string              `json:"next_retry_at,omitempty"`
+	PackageRef          string              `json:"package_ref"`
+	PackageDigest       string              `json:"package_digest"`
+	CurrentRevisionID   string              `json:"current_revision_id,omitempty"`
+	RuntimeVersion      *string             `json:"runtime_version,omitempty"`
+	AgentModel          string              `json:"agent_model,omitempty"`
+	AgentThinking       string              `json:"agent_thinking,omitempty"`
+	Inference           *InferenceSummary   `json:"inference,omitempty"`
+	InferenceSelection  *InferenceSelection `json:"inference_selection,omitempty"`
+	InferenceGeneration *int                `json:"inference_generation,omitempty"`
+	// InferenceApplied means the runtime has stored the settings for its next turn.
+	InferenceApplied *bool        `json:"inference_applied,omitempty"`
+	Billing          *GoalBilling `json:"billing,omitempty"`
+	AccessSource     string       `json:"access_source,omitempty"`
 	// CurrentRevisionSequence numbers the current revision in the Goal's
 	// history: 1, 2, 3…
 	CurrentRevisionSequence int `json:"current_revision_sequence,omitempty"`

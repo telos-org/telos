@@ -127,19 +127,11 @@ func previewCreationInference(
 
 func prepareApplyInference(control *cloud.Client, prepared *preparedCloudApply, options cloudApplyOptions) error {
 	current := applyState{
+		Inference:      prepared.goal.InferenceSelection,
 		Model:          cloudSessionModel(*prepared.goal),
 		Thinking:       prepared.goal.AgentThinking,
 		ModelSource:    previewSourceGoal,
 		ThinkingSource: previewSourceGoal,
-	}
-	if options.model != nil || options.thinking != nil {
-		state, err := control.GetDeploymentInference(prepared.goal.ID)
-		if err != nil {
-			return goalNotFound(err, prepared.goal.ID, control.ContextName())
-		}
-		current.Inference = state.Selection
-		current.Model = cloudSessionModel(cloud.SessionRecord{AgentModel: state.AgentModel, Inference: &state.Inference})
-		current.Thinking = state.AgentThinking
 	}
 	proposed := &prepared.proposed
 	proposed.Inference, proposed.Model, proposed.Thinking = current.Inference, current.Model, current.Thinking
