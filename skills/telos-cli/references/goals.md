@@ -51,6 +51,7 @@ The markdown frontmatter (YAML block at the top of `SPEC.md`) supports the follo
 | --- | --- |
 | `name` | Required. Lowercase letters, digits, and hyphens, starting with a letter (up to 63 characters). Unique within a context, and part of the Goal's service URL. |
 | `version` | Required version for this goal specification (semver, like `0.1.0`). |
+| `description` | Optional one-line summary of the Goal. |
 | `skills` | A list of skill paths or registry refs. Relative paths resolve from the spec's directory. A trailing `*` makes a skill a rubric. |
 | `interval` | How long Telos waits after each successful pass before reconciling the Goal again, like `30m` or `6h` (units `s`, `m`, `h`). Without it, there are no scheduled passes. |
 | `network` | [Outbound network configuration](environment.md#egress) for the Goal. |
