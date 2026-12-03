@@ -253,10 +253,14 @@ func mustReadFile(t *testing.T, path string) []byte {
 }
 
 func TestDryRunSettingsTextOnlyShowsChangedValues(t *testing.T) {
-	handlers := inferenceApplyHandlers(testApplyPackage(t))
-	handlers["GET /api/deployments/goal_test/inference"] = func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"selection":{"source":"managed","tier":"default"},"inference":{"source":"managed","tier":"default"},"agent_model":"telos-bifrost/telos/default","agent_thinking":"high"}`))
-	}
+	pkg := testApplyPackage(t)
+	handlers := inferenceApplyHandlers(pkg)
+	handlers["GET /api/deployments/goal_test"] = jsonResponse(cloud.SessionRecord{
+		ID: "goal_test", Name: "demo", PackageRef: "@telos/demo:1.2.3", PackageDigest: pkg.Digest,
+		CurrentRevisionID: "rev_before", AgentModel: "telos-bifrost/telos/default", AgentThinking: "high",
+		Inference:          &cloud.InferenceSummary{Source: "managed", Tier: "default"},
+		InferenceSelection: &cloud.InferenceSelection{Source: "managed", Tier: "default"},
+	})
 	server := inferenceTestServer(t, handlers)
 	defer server.Close()
 	configureInferenceApplyTest(t, server.URL)
@@ -294,12 +298,15 @@ func TestDryRunSettingsTextOnlyShowsChangedValues(t *testing.T) {
 }
 
 func TestDryRunModelChangeThinkingJSON(t *testing.T) {
-	handlers := inferenceApplyHandlers(testApplyPackage(t))
-	handlers["GET /api/deployments/goal_test/inference"] = jsonResponse(cloud.DeploymentInference{
-		Selection:     &cloud.InferenceSelection{Source: "managed", Tier: "default"},
-		Inference:     cloud.InferenceSummary{Source: "managed", Tier: "default"},
-		AgentModel:    "telos-bifrost/telos/default",
-		AgentThinking: "high",
+	pkg := testApplyPackage(t)
+	handlers := inferenceApplyHandlers(pkg)
+	handlers["GET /api/deployments/goal_test"] = jsonResponse(cloud.SessionRecord{
+		ID: "goal_test", Name: "demo", PackageRef: "@telos/demo:1.2.3", PackageDigest: pkg.Digest,
+		CurrentRevisionID:  "rev_before",
+		InferenceSelection: &cloud.InferenceSelection{Source: "managed", Tier: "default"},
+		Inference:          &cloud.InferenceSummary{Source: "managed", Tier: "default"},
+		AgentModel:         "telos-bifrost/telos/default",
+		AgentThinking:      "high",
 	})
 	server := inferenceTestServer(t, handlers)
 	defer server.Close()
@@ -701,8 +708,7 @@ func TestApplyDiffIsIndependentOfDryRun(t *testing.T) {
 				}
 				record := cloud.PackageVersionRecord{Ref: "@telos/demo:1.2.4", Digest: proposed.Digest}
 				var writes, downloads atomic.Int32
-				handlers := registryApplyHandlers(fixture.pkg)
-				handlers["GET /api/deployments/goal_test/inference"] = jsonResponse(cloud.DeploymentInference{Selection: &cloud.InferenceSelection{Source: "managed", Tier: "default"}, Inference: cloud.InferenceSummary{Source: "managed", Tier: "default"}, AgentThinking: "medium"})
+				handlers := inferenceApplyHandlers(fixture.pkg)
 				handlers["GET /api/account/bootstrap"] = dryRunPublishScope
 				handlers["GET /api/packages/telos/demo/versions/1.2.4"] = http.NotFound
 				handlers["GET /api/skills/telos/verify-test"] = jsonResponse(cloud.SkillRecord{

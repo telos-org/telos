@@ -44,12 +44,8 @@ func inferenceApplyHandlers(pkg *spec.ApplyPackage) map[string]http.HandlerFunc 
 	handlers["GET /api/deployments/goal_test"] = jsonResponse(cloud.SessionRecord{
 		ID: "goal_test", Name: "demo", PackageRef: "@telos/demo:1.2.3", PackageDigest: pkg.Digest,
 		CurrentRevisionID: "rev_before", AgentModel: "telos-bifrost/telos/default", AgentThinking: "medium",
-		Inference: &cloud.InferenceSummary{Source: "managed", Tier: "default"},
-	})
-	handlers["GET /api/deployments/goal_test/inference"] = jsonResponse(cloud.DeploymentInference{
-		Selection:  &cloud.InferenceSelection{Source: "managed", Tier: "default"},
-		Inference:  cloud.InferenceSummary{Source: "managed", Tier: "default"},
-		AgentModel: "telos-bifrost/telos/default", AgentThinking: "medium",
+		Inference:          &cloud.InferenceSummary{Source: "managed", Tier: "default"},
+		InferenceSelection: &cloud.InferenceSelection{Source: "managed", Tier: "default"},
 	})
 	return handlers
 }
