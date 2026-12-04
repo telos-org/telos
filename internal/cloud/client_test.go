@@ -24,8 +24,8 @@ func TestReadInferenceDefaultsAndDesiredSettings(t *testing.T) {
 		switch r.URL.Path {
 		case "/api/inference/preference":
 			_, _ = w.Write([]byte(`{"selection":{"source":"managed","tier":"max"},"agent_thinking":"high"}`))
-		case "/api/deployments/goal_test/inference":
-			_, _ = w.Write([]byte(`{"selection":{"source":"byok","connection_id":"key_work","model":"example"},"agent_model":"provider/example","agent_thinking":"off","generation":3,"applied":false}`))
+		case "/api/deployments/goal_test":
+			_, _ = w.Write([]byte(`{"id":"goal_test","inference_selection":{"source":"byok","connection_id":"key_work","model":"example"},"agent_model":"provider/example","agent_thinking":"off","inference_generation":3,"inference_applied":false}`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -36,8 +36,8 @@ func TestReadInferenceDefaultsAndDesiredSettings(t *testing.T) {
 	if err != nil || preference.Selection.Tier != "max" || preference.AgentThinking == nil || *preference.AgentThinking != "high" {
 		t.Fatalf("preference = %+v, error = %v", preference, err)
 	}
-	state, err := client.GetDeploymentInference("goal_test")
-	if err != nil || state.Selection == nil || state.Selection.ConnectionID != "key_work" || state.AgentThinking != "off" || state.Applied {
+	state, err := client.GetSession("goal_test")
+	if err != nil || state.InferenceSelection == nil || state.InferenceSelection.ConnectionID != "key_work" || state.AgentThinking != "off" || state.InferenceGeneration == nil || *state.InferenceGeneration != 3 || state.InferenceApplied == nil || *state.InferenceApplied {
 		t.Fatalf("desired inference = %+v, error = %v", state, err)
 	}
 }
