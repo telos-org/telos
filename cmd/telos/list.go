@@ -126,27 +126,30 @@ func cmdList(args []string) {
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 	if effectiveWide {
-		fmt.Fprintln(w, "ID\tNAME\tTARGET\tSTATUS\tPARENT\tCOST")
+		fmt.Fprintln(w, "ID\tNAME\tTARGET\tSTATUS\tPARENT\tCOST\tSERVICE")
 	} else {
-		fmt.Fprintln(w, "ID\tNAME\tSTATUS")
+		fmt.Fprintln(w, "ID\tNAME\tSTATUS\tSERVICE")
 	}
 	for _, sess := range visible {
 		row := displayRow(sess)
+		serviceURL := optionalSessionString(sess.ServiceURL)
 		if effectiveWide {
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n",
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 				row.Session,
 				row.Name,
 				row.Target,
 				row.Status,
 				row.Parent,
 				row.Cost,
+				serviceURL,
 			)
 			continue
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\n",
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n",
 			row.Session,
 			row.Name,
 			row.Status,
+			serviceURL,
 		)
 	}
 	_ = w.Flush()
@@ -257,7 +260,7 @@ func listCloudSessions(contextOverride string, jsonOut bool, limit int, wide boo
 	if wide {
 		fmt.Fprintln(w, "ID\tNAME\tSTATUS\tREVISION\tSERVICE\tCLOUD\tINFERENCE")
 	} else {
-		fmt.Fprintln(w, "ID\tNAME\tSTATUS")
+		fmt.Fprintln(w, "ID\tNAME\tSTATUS\tSERVICE")
 	}
 	for index, session := range cloudSessions {
 		serviceURL := optionalSessionString(session.ServiceURL)
@@ -274,10 +277,11 @@ func listCloudSessions(contextOverride string, jsonOut bool, limit int, wide boo
 			)
 			continue
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\n",
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n",
 			session.ID,
 			session.Name,
 			cloudSessionStatusCell(session),
+			serviceURL,
 		)
 	}
 	_ = w.Flush()
