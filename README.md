@@ -45,7 +45,9 @@ name: reading-list
 version: 0.1.0
 ---
 
-# Goal
+# Reading list
+
+## Goal
 
 Run a public service for a shared reading list.
 
@@ -53,7 +55,7 @@ Run a public service for a shared reading list.
 - `GET /books` returns the current list.
 - Books remain available when the application restarts.
 
-# Acceptance
+## Acceptance
 
 - Add a title, restart the application, and confirm that `GET /books` still
   returns it.

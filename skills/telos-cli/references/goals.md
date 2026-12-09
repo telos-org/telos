@@ -29,7 +29,9 @@ skills:
 interval: 6h                           # scheduled wake-up cycle
 ---
 
-# Goal
+# Reading list
+
+## Goal
 
 Run a public service for a shared reading list.
 
@@ -37,7 +39,7 @@ Run a public service for a shared reading list.
 - `GET /books` returns the current list.
 - Books remain available when the application restarts.
 
-# Acceptance
+## Acceptance
 
 - Add a title, restart the application, and confirm that `GET /books` still
   returns it.
@@ -58,7 +60,7 @@ The markdown frontmatter (YAML block at the top of `SPEC.md`) supports the follo
 
 ### Body
 
-Within the body of the spec, describe the service you want. Focus on the high-level intent of the system, observable surfaces, API endpoints, functional and non-functional requirements, and other visible constraints.
+Start the body with a `# ` heading: it is the Goal's title. Within the body of the spec, describe the service you want. Focus on the high-level intent of the system, observable surfaces, API endpoints, functional and non-functional requirements, and other visible constraints.
 
 Implementation details, such as choice of programming language, code structure, etc., should be intentionally omitted. Our recommendation is to focus on describing externally impactful outcomes. Simply put: use this space to describe *what* you want built, not *how*.
 
