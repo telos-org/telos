@@ -12,12 +12,13 @@ import (
 
 	"github.com/telos-org/telos/internal/cloud"
 	"github.com/telos-org/telos/internal/sessionapi"
+	"github.com/telos-org/telos/internal/spec"
 )
 
 // -- describe -----------------------------------------------------------------
 
 func cmdDescribe(args []string) {
-	fs := newCommandFlagSet("describe", "telos describe GOAL|PROPOSAL [flags]")
+	fs := newCommandFlagSet("describe", "telos describe GOAL_ID|GOAL_NAME|PROPOSAL_ID [flags]")
 	jsonOut := fs.Bool("json", false, "JSON output")
 	contextValue := cloudContextFlag(fs)
 	parseFlags(fs, args)
@@ -141,7 +142,17 @@ func getCloudSessionForContext(
 	if err != nil {
 		return nil, "", err
 	}
+	// An opaque ID can also be a valid name. Prefer the direct ID lookup.
 	session, err := control.GetSession(sessionID)
+	if cloud.IsStatus(err, 404) && spec.IsGoalName(sessionID) {
+		named, lookupErr := goalNamed(control, sessionID)
+		if lookupErr != nil {
+			return nil, "", lookupErr
+		}
+		if named != nil {
+			session, err = control.GetSession(named.ID)
+		}
+	}
 	if err != nil {
 		return nil, "", goalNotFound(err, sessionID, control.ContextName())
 	}

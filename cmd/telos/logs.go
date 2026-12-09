@@ -20,7 +20,7 @@ import (
 const maxCloudLogTail = 1000
 
 func cmdLogs(args []string) {
-	fs := newCommandFlagSet("logs", "telos logs GOAL [flags]")
+	fs := newCommandFlagSet("logs", "telos logs GOAL_ID|GOAL_NAME [flags]")
 	jsonOutput := fs.Bool("json", false, "Print newline-delimited JSON events")
 	raw := fs.Bool("raw", false, "Print the raw transcript or evidence events")
 	tail := fs.Int("tail", defaultLogTail, "Show the most recent N activity rows")
