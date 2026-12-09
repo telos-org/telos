@@ -60,7 +60,7 @@ The markdown frontmatter (YAML block at the top of `SPEC.md`) supports the follo
 
 ### Body
 
-Start the body with a `# ` heading: it is the Goal's title. Within the body of the spec, describe the service you want. Focus on the high-level intent of the system, observable surfaces, API endpoints, functional and non-functional requirements, and other visible constraints.
+Start the body with a title, like `# Reading list`. Within the body, describe the service you want. Focus on the high-level intent of the system, observable surfaces, API endpoints, functional and non-functional requirements, and other visible constraints.
 
 Implementation details, such as choice of programming language, code structure, etc., should be intentionally omitted. Our recommendation is to focus on describing externally impactful outcomes. Simply put: use this space to describe *what* you want built, not *how*.
 
