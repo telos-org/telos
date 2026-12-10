@@ -268,7 +268,7 @@ func ResolveTelosd() (string, error) {
 	if configured := os.Getenv("TELOSD_PATH"); configured != "" {
 		path, err := exec.LookPath(configured)
 		if err != nil {
-			return "", fmt.Errorf("TELOSD_PATH does not select an executable telosd: %w. Add local execution with `curl -fsSL https://usetelos.ai/install.sh | sh -s -- --with-telosd`", err)
+			return "", fmt.Errorf("TELOSD_PATH points to an unavailable executable: %w. Set TELOSD_PATH to the telosd executable or unset it to use the installed runtime.", err)
 		}
 		return path, nil
 	}

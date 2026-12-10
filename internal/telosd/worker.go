@@ -23,7 +23,7 @@ const holdRecheckInterval = 5 * time.Second
 
 // providerRetryHint leads a provider's own words. Telos keeps retrying, but a
 // key or account only the user controls may be the cause.
-const providerRetryHint = "The model provider returned an error. Telos is trying again. " +
+const providerRetryHint = "Telos is retrying after a model provider error. " +
 	"If this goal uses your own API key or provider account, check it. Provider error: "
 
 func RunSessionWorker(sessionDir string, once bool) (int, error) {
