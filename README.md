@@ -118,7 +118,7 @@ telos review p_3f9a2b7c --approved                         # approve (owners and
 telos apply p_3f9a2b7c                                     # apply the approved proposal
 ```
 
-Deleting a Goal removes its environment and can't be undone:
+Deleting a Goal archives it: it stops and keeps its history, and you can restore it in the web:
 
 ```bash
 telos delete g_c7d2f0a4e8

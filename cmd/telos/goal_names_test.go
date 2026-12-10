@@ -128,6 +128,12 @@ func TestApplyRefusesBeforeUploadingTheSpec(t *testing.T) {
 			"error: example (goal_c7d2f0a4e8) requires proposals\nTo propose: telos propose SPEC.md -t \"TITLE\"\n",
 		},
 		{
+			"Goal is archived",
+			`{"deployments":[{"id":"goal_c7d2f0a4e8","name":"example","state":"archived","can_deploy":false}]}`,
+			[]string{"apply", "SPEC.md", "-m", "Test"},
+			"error: example (goal_c7d2f0a4e8) is archived\nTo use it again, restore it in the web. To start fresh, delete it permanently there or rename the Goal in your spec.\n",
+		},
+		{
 			"force on a new Goal",
 			`{"deployments":[]}`,
 			[]string{"apply", "SPEC.md", "-m", "Test", "--force"},

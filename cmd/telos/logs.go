@@ -195,7 +195,7 @@ func printCloudSessionLogs(
 	} else {
 		printStructuredLogs(os.Stdout, events, options)
 	}
-	if !follow || status == "stopped" {
+	if !follow || status == "stopped" || status == "archived" {
 		return
 	}
 	printer := newLogFollowPrinter(os.Stdout, jsonOutput, control.ContextName(), events)
