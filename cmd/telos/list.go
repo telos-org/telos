@@ -18,8 +18,14 @@ import (
 // -- list ---------------------------------------------------------------------
 
 func cmdList(args []string) {
-	fs := newCommandFlagSet("list", "telos list [goals|proposals|comments] [--filter KEY=VALUE,...] [flags]")
-	filter := fs.String("filter", "", "Show only results matching every KEY=VALUE, such as status=open,author=me")
+	fs := newCommandFlagSet("list", `telos list [goals|proposals|comments] [--filter KEY=VALUE,...] [flags]
+
+Find blocked Goals:
+  telos list --filter status=blocked
+
+Find open comments on a proposal:
+  telos list comments --filter proposal=p_3f9a2b7c,status=open`)
+	filter := fs.String("filter", "", "Filter by status, for example status=blocked. Proposals and comments also accept goal and author. Comments also accept proposal.")
 	limit := fs.Int("limit", 0, "Limit results")
 	wide := fs.Bool("wide", false, "Wide output for Goals")
 	localOnly := fs.Bool("local", false, "Local Goals only")
@@ -105,8 +111,8 @@ func cmdList(args []string) {
 	}
 
 	effectiveWide := *wide || rootScoped
-	visible := visibleListSessions(sessions, effectiveWide)
-	visible = withStatus(visible, status, func(session sessionapi.Session) string { return displayRow(session).Status })
+	candidates := visibleListSessions(sessions, effectiveWide)
+	visible := withStatus(candidates, status, func(session sessionapi.Session) string { return displayRow(session).Status })
 	visible = limited(visible, *limit)
 	if *jsonOut {
 		printJSON(map[string]any{"goals": goalJSONList(sessionapi.SessionListItems(visible))})
@@ -115,12 +121,12 @@ func cmdList(args []string) {
 
 	if len(visible) == 0 {
 		switch {
-		case !effectiveWide && len(sessions) > 0:
+		case len(candidates) == 0 && len(sessions) > 0:
 			fmt.Println("no top-level Goals (use --wide for child Goals)")
-		case signedOut:
+		case signedOut && len(sessions) == 0:
 			fmt.Println("Not signed in. Run `telos login` to see your Goals.")
 		default:
-			fmt.Println("no Goals")
+			printEmptyGoalList(len(candidates), status)
 		}
 		return
 	}
@@ -197,6 +203,14 @@ func limited[T any](items []T, limit int) []T {
 	return items
 }
 
+func printEmptyGoalList(beforeFilter int, status string) {
+	if beforeFilter == 0 {
+		fmt.Println("no Goals")
+		return
+	}
+	fmt.Printf("No Goals match status=%s\n", strings.ReplaceAll(status, ",", ",status="))
+}
+
 // withStatus keeps the items whose status is one of the comma-separated
 // statuses, or all when it's "".
 func withStatus[T any](items []T, status string, statusOf func(T) string) []T {
@@ -222,12 +236,12 @@ func listCloudSessions(contextOverride string, jsonOut bool, limit int, wide boo
 	if wide {
 		list = control.ListSessionsWithBilling
 	}
-	cloudSessions, err := list()
+	candidates, err := list()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}
-	cloudSessions = withStatus(cloudSessions, status, cloudSessionDisplayStatus)
+	cloudSessions := withStatus(candidates, status, cloudSessionDisplayStatus)
 	cloudSessions = limited(cloudSessions, limit)
 	var costs []*goalCost
 	if wide {
@@ -249,7 +263,7 @@ func listCloudSessions(contextOverride string, jsonOut bool, limit int, wide boo
 		return
 	}
 	if len(cloudSessions) == 0 {
-		fmt.Println("no Goals")
+		printEmptyGoalList(len(candidates), status)
 		return
 	}
 	if wide {

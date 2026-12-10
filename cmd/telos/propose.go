@@ -9,8 +9,14 @@ import (
 )
 
 func cmdPropose(args []string) {
-	fs := newCommandFlagSet("propose", "telos propose SPEC.md -t TITLE [-d TEXT] [flags]"+
-		"\n       telos propose [SPEC.md] --onto PROPOSAL [-m MSG] [-t TITLE] [-d TEXT] [flags]")
+	fs := newCommandFlagSet("propose", `telos propose SPEC.md -t TITLE [-d TEXT] [flags]
+       telos propose [SPEC.md] --onto PROPOSAL [-m MSG] [-t TITLE] [-d TEXT] [flags]
+
+Open a proposal:
+  telos propose SPEC.md -t "Add a weekly reading digest"
+
+Update the same proposal after editing SPEC.md:
+  telos propose SPEC.md --onto p_3f9a2b7c -m "Send the digest on Fridays"`)
 	title := fs.String("title", "", "Proposal title")
 	fs.StringVar(title, "t", "", "Same as --title")
 	description := fs.String("description", "", "Proposal description")
