@@ -81,7 +81,7 @@ func cmdComment(args []string) {
 		requireArgCount(fs, 2, "COMMENT and one of "+commentActionNames())
 		index := slices.IndexFunc(commentActions, func(action commentAction) bool { return action.name == fs.Arg(1) })
 		if index < 0 {
-			exitUsage("unknown action %q; use %s", fs.Arg(1), commentActionNames())
+			exitUsage("Unknown action %q. Use %s", fs.Arg(1), commentActionNames())
 		}
 		action := commentActions[index]
 		switch {
@@ -108,7 +108,7 @@ func cmdComment(args []string) {
 	case anchorSet && *line == 0:
 		exitUsage("--file and --old require --line N")
 	case !isProposalID(id) && !anchorSet && !fieldSet:
-		exitUsage("a comment on a Goal requires --file and --line, or --field; only proposals take comments on the whole thing")
+		exitUsage("To comment on a Goal, use --file and --line, or --field. Only proposals support comments on the whole proposal.")
 	case !isProposalID(id) && *old:
 		exitUsage("--old applies only to a proposal")
 	}
@@ -314,7 +314,7 @@ func sideLineAnchor(texts fileTexts, file string, line int, old bool) (*cloud.Co
 			return row.mark == '-' && row.old == line
 		})
 		if !removed {
-			return nil, fmt.Errorf("%s line %d isn't a line the proposal removes; --old takes a removed line's number from telos describe", file, line)
+			return nil, fmt.Errorf("%s line %d isn't a line the proposal removes. For --old, use a removed line number from telos describe.", file, line)
 		}
 	}
 	anchor, err := lineAnchor(texts.side(side), file, line)
@@ -338,7 +338,7 @@ func lineAnchor(files map[string]string, file string, line int) (*cloud.CommentA
 	}
 	quote := firstRunes(strings.TrimSuffix(lines[line-1], "\r"), maxQuote)
 	if strings.TrimSpace(quote) == "" {
-		return nil, fmt.Errorf("%s line %d is blank; comment on a line with text", file, line)
+		return nil, fmt.Errorf("%s line %d is blank. Comment on a line with text.", file, line)
 	}
 	start := 0
 	for _, before := range lines[:line-1] {

@@ -360,7 +360,7 @@ var listFilters = map[string][]string{
 func parseListFilter(kind, raw string) (url.Values, error) {
 	keys, ok := listFilters[kind]
 	if !ok {
-		return nil, fmt.Errorf("unknown listing %q; use goals, proposals, or comments", kind)
+		return nil, fmt.Errorf("Unknown listing %q. Use goals, proposals, or comments.", kind)
 	}
 	filters := url.Values{}
 	if strings.TrimSpace(raw) == "" {
@@ -370,7 +370,7 @@ func parseListFilter(kind, raw string) (url.Values, error) {
 		key, value, _ := strings.Cut(pair, "=")
 		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
 		if !slices.Contains(keys, key) {
-			return nil, fmt.Errorf("%s can't be filtered by %q; use %s", kind, key, strings.Join(keys, ", "))
+			return nil, fmt.Errorf("%s can't be filtered by %q. Use %s", kind, key, strings.Join(keys, ", "))
 		}
 		if value == "" {
 			return nil, fmt.Errorf("--filter %s needs a value, as in %s=VALUE", key, key)

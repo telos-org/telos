@@ -136,7 +136,7 @@ func installedSkillTarget(installDir string) (string, error) {
 	} else if data, err := os.ReadFile(filepath.Join(installDir, installedSkillPathFile)); err == nil {
 		target = strings.TrimSuffix(string(data), "\n")
 		if !filepath.IsAbs(target) || filepath.Base(target) != "telos-cli" {
-			return "", fmt.Errorf("invalid installed skill path; set TELOS_AGENT_SKILLS_DIR to its parent directory")
+			return "", fmt.Errorf("Invalid installed skill path. Set TELOS_AGENT_SKILLS_DIR to its parent directory.")
 		}
 	} else if !os.IsNotExist(err) {
 		return "", err
@@ -185,7 +185,7 @@ func stageReleaseBinary(component, target, artifact, baseURL, sums string, clien
 		return replacement, err
 	}
 	if !bytes.Equal(hash.Sum(nil), expected) {
-		return replacement, fmt.Errorf("checksum verification failed for %s; installed components are unchanged", artifact)
+		return replacement, fmt.Errorf("Checksum verification failed for %s. Your installed components are unchanged.", artifact)
 	}
 	if err := stage.Chmod(0o755); err != nil {
 		return replacement, err
@@ -238,7 +238,7 @@ func stageReleaseSkill(target, artifact, baseURL, sums string, client *http.Clie
 	}
 	hash := sha256.Sum256(data.Bytes())
 	if !bytes.Equal(hash[:], expected) {
-		return nil, fmt.Errorf("checksum verification failed for %s; installed components are unchanged", artifact)
+		return nil, fmt.Errorf("Checksum verification failed for %s. Your installed components are unchanged.", artifact)
 	}
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return nil, err
@@ -393,7 +393,7 @@ func installReleaseReplacements(replacements []*releaseReplacement) error {
 	for _, replacement := range replacements {
 		if err := replaceReleaseTarget(replacement); err != nil {
 			if len(updated) > 0 {
-				err = fmt.Errorf("%w; updated %s; run `telos update` again to finish", err, strings.Join(updated, ", "))
+				err = fmt.Errorf("%w. Updated %s. Run `telos update` again to finish.", err, strings.Join(updated, ", "))
 			}
 			return err
 		}

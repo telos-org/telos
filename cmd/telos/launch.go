@@ -49,11 +49,11 @@ func cmdLaunch(command, action string, args []string) {
 		dryRun = fs.Bool("dry-run", false, "Preview a spec or package without publishing or changing a Goal")
 		includeDiff = fs.Bool("diff", false, "Show spec and skill file diffs for a spec or package")
 	}
-	modelHelp := "Model as <provider>/<model> (e.g. openai-codex/gpt-5.5); defaults to $TELOS_MODEL"
-	thinkingHelp := "Thinking effort: low, medium, high, or xhigh; defaults to $TELOS_THINKING, then high for local runs"
+	modelHelp := "Model as <provider>/<model> (e.g. openai-codex/gpt-5.5). Defaults to $TELOS_MODEL"
+	thinkingHelp := "Thinking effort: low, medium, high, or xhigh. Defaults to $TELOS_THINKING, then high for local runs"
 	if command == "apply" {
-		modelHelp = "telos/default, telos/max, or <name>/<model-id> for a saved API key or subscription. Creation defaults to $TELOS_MODEL, then the workspace default; updates preserve the current model unless specified"
-		thinkingHelp = "Creation: low, medium, high, or xhigh; defaults to $TELOS_THINKING, then workspace defaults. Updates: a model-supported level; preserved unless specified"
+		modelHelp = "telos/default, telos/max, or <name>/<model-id> for a saved API key or subscription. Creation defaults to $TELOS_MODEL, then the workspace default. Updates preserve the current model unless specified"
+		thinkingHelp = "Creation: low, medium, high, or xhigh. Defaults to $TELOS_THINKING, then workspace defaults. Updates keep the current level unless you choose another supported level"
 	}
 	model := fs.String("model", "", modelHelp)
 	thinking := fs.String("thinking", "", thinkingHelp)
@@ -63,7 +63,7 @@ func cmdLaunch(command, action string, args []string) {
 	maxCostUSD := &maxCostUSDValue
 	if command == "run" {
 		until = fs.String("until", "", "Run at most N review cycles or duration like 30m")
-		maxCostUSD = fs.Float64("max-cost-usd", 0, "Maximum local execution cost in USD; defaults to 20")
+		maxCostUSD = fs.Float64("max-cost-usd", 0, "Maximum local execution cost in USD (default 20)")
 	}
 	jsonOut := fs.Bool("json", false, "JSON output")
 	contextValue := ""
@@ -85,7 +85,7 @@ func cmdLaunch(command, action string, args []string) {
 	}
 	if command == "apply" {
 		if insideTelosSession() {
-			fmt.Fprintln(os.Stderr, "error: telos apply cannot be used from inside a Telos Goal; use telos run to launch nested specs")
+			fmt.Fprintln(os.Stderr, "error: Run nested specs with telos run. Telos Goals cannot call telos apply.")
 			os.Exit(1)
 		}
 		*model, *thinking = strings.TrimSpace(*model), strings.TrimSpace(*thinking)
@@ -100,7 +100,7 @@ func cmdLaunch(command, action string, args []string) {
 				exitUsage("-m, --model, and --thinking apply only to a spec")
 			}
 			if *dryRun || *includeDiff {
-				exitUsage("--dry-run and --diff apply to specs and packages; use telos describe PROPOSAL to preview a proposal")
+				exitUsage("--dry-run and --diff apply to specs and packages. Use telos describe PROPOSAL to preview a proposal.")
 			}
 			applyProposal(fs.Arg(0), *force, *jsonOut, contextOverride)
 			return
@@ -243,7 +243,7 @@ func requireCloudLogin() error {
 		return err
 	}
 	if !configured {
-		return errors.New("this command uses Telos Cloud; run `telos login` first")
+		return errors.New("Run `telos login` before using this Cloud command.")
 	}
 	return nil
 }
@@ -316,7 +316,7 @@ func applyCloudControl(
 	}
 	if prepared.baselineErr != nil {
 		fmt.Fprintf(os.Stderr,
-			"warning: could not read deployed baseline; continuing with server-side validation: %v\n",
+			"warning: Could not read the deployed baseline. Continuing with server-side validation: %v\n",
 			prepared.baselineErr,
 		)
 	}

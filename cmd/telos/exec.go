@@ -41,7 +41,7 @@ func cmdExec(args []string) {
 	}
 	fs := newCommandFlagSet("exec", execUsage)
 	stdinPath := fs.String("stdin", "", "File to give the command as its stdin, or - for this command's stdin")
-	timeout := fs.Duration("timeout", time.Minute, "How long the command may run, from 1s to 80s; rounded up to whole seconds")
+	timeout := fs.Duration("timeout", time.Minute, "How long the command may run, from 1s to 80s (rounded up to whole seconds)")
 	jsonOut := fs.Bool("json", false, "JSON output, with stdout and stderr as base64")
 	contextValue := cloudContextFlag(fs)
 	parseFlags(fs, args)
@@ -93,7 +93,7 @@ func cmdExec(args []string) {
 		fmt.Fprintf(os.Stderr, "error: the command was stopped at its time limit of %s\n", *timeout)
 	}
 	if result.StdoutTruncated || result.StderrTruncated {
-		fmt.Fprintln(os.Stderr, "warning: the output was cut at 24 MiB per stream; write it to a file on the Goal and read it in parts")
+		fmt.Fprintln(os.Stderr, "warning: Output was cut at 24 MiB per stream. Write it to a file on the Goal and read it in parts.")
 	}
 	os.Exit(result.ExitCode)
 }

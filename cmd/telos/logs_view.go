@@ -174,7 +174,7 @@ func renderedLogRowFromEvent(event sessionapi.SessionEvent) (renderedLogRow, boo
 			return renderedLogRow{}, false
 		}
 		row.Level = "WARNING"
-		row.Summary = friendlyAgentError(errorText) + "; retrying"
+		row.Summary = friendlyAgentError(errorText) + ". Retrying."
 		// Older runtimes also logged the failure that ended the game, one past
 		// the budget; that row gets no count.
 		if current, ok := numericEventValue(event.Data["consecutive_failures"]); ok {

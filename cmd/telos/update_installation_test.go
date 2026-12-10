@@ -207,7 +207,7 @@ func TestInstallationUpdateReplacementFailures(t *testing.T) {
 			{component: "telos-cli skill", target: skill, stage: skillStage, directory: true},
 			{component: "telos", target: cli, stage: filepath.Join(dir, "missing-cli-stage")},
 		})
-		if err == nil || !strings.Contains(err.Error(), "updated telosd, telos-cli skill; run `telos update` again to finish") {
+		if err == nil || !strings.Contains(err.Error(), "Updated telosd, telos-cli skill. Run `telos update` again to finish.") {
 			t.Fatalf("error = %v", err)
 		}
 		assertFile(t, daemon, "new runtime")

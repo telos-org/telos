@@ -211,7 +211,7 @@ func ensureSessionWorkspace(sessionDir string, manifest *sessionapi.Manifest) er
 		// downgrade to an empty repo — the original source is gone and the
 		// runner has no way to fetch it back.
 		if manifest.Workspace != nil && manifest.Workspace.Mode != "" && manifest.Workspace.Mode != workspaceModeEmpty {
-			return fmt.Errorf("session workspace (%s) is missing and no saved checkpoint exists to restore it; recreate the session", manifest.Workspace.Mode)
+			return fmt.Errorf("session workspace (%s) is missing and has no saved checkpoint. Recreate the session.", manifest.Workspace.Mode)
 		}
 		base, err := initSnapshotRepo(active)
 		if err != nil {
@@ -275,17 +275,17 @@ func cloneGitWorkspace(source string, dest string) (*sessionapi.Workspace, error
 	if dirty, err := gitDirtyStatus(source); err != nil {
 		return nil, fmt.Errorf("inspect workspace status: %w", err)
 	} else if strings.TrimSpace(dirty) != "" {
-		return nil, fmt.Errorf("workspace has uncommitted changes; commit or stash changes before launching a local Telos run")
+		return nil, fmt.Errorf("The workspace has uncommitted changes. Commit or stash them before launching a local Telos run.")
 	}
 	if ok, err := pathExists(filepath.Join(source, ".gitmodules")); err != nil {
 		return nil, fmt.Errorf("inspect workspace submodules: %w", err)
 	} else if ok {
-		return nil, fmt.Errorf("workspace uses git submodules; local isolated workspaces do not support submodules yet")
+		return nil, fmt.Errorf("Local isolated workspaces do not support this workspace's git submodules yet.")
 	}
 	if usesLFS, err := workspaceUsesLFS(source); err != nil {
 		return nil, err
 	} else if usesLFS {
-		return nil, fmt.Errorf("workspace uses git-lfs; local isolated workspaces do not support lfs yet")
+		return nil, fmt.Errorf("Local isolated workspaces do not support this workspace's git-lfs files yet.")
 	}
 
 	base, err := gitOutput(source, "rev-parse", "HEAD")

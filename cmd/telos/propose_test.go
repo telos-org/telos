@@ -219,7 +219,7 @@ func TestProposalCommandsRequireLogin(t *testing.T) {
 		{"list", "proposals"},
 	} {
 		_, stderr, err := inferenceCLIProcess(t, args...)
-		if want := "error: this command uses Telos Cloud; run `telos login` first\n"; err == nil || stderr != want {
+		if want := "error: Run `telos login` before using this Cloud command.\n"; err == nil || stderr != want {
 			t.Fatalf("%v: err=%v stderr=%q, want %q", args, err, stderr, want)
 		}
 	}

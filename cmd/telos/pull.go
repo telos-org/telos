@@ -304,7 +304,7 @@ func materializePackage(pkg *pulledPackage, fetch spec.ApplyPackageSkillFetcher,
 
 	destination = filepath.Clean(strings.TrimSpace(destination))
 	if strings.EqualFold(filepath.Ext(destination), ".md") {
-		return "", fmt.Errorf("--output names a directory, not a Markdown file; the spec is written to SPEC.md inside it")
+		return "", fmt.Errorf("--output takes a directory. Telos writes the spec to SPEC.md inside it.")
 	}
 	hydrated, _, err := spec.HydrateApplyPackage(pkg.data, fetch)
 	if err != nil {

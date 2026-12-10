@@ -168,7 +168,7 @@ func TestApplyInferenceInvalidFlagsDoNoWork(t *testing.T) {
 	t.Setenv("TELOS_SESSION_ID", "sess_parent")
 	t.Setenv("TELOS_API_TOKEN", "agent-token")
 	_, stderr, err := inferenceCLIProcess(t, "apply", "@telos/demo:1.2.3", "-m", "Test", "--thinking", "high")
-	if err == nil || !strings.Contains(stderr, "cannot be used from inside") || requests.Load() != 0 {
+	if err == nil || !strings.Contains(stderr, "Telos Goals cannot call telos apply") || requests.Load() != 0 {
 		t.Fatalf("agent bypassed apply restriction: %v %s", err, stderr)
 	}
 }

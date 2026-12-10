@@ -79,7 +79,7 @@ func TestUnmarkedLogsKeepOriginalOutput(t *testing.T) {
 	}
 	const expected = "[2026-08-10T12:00:00Z] [INFO] Running integration tests\n" +
 		"[2026-08-10T12:00:00Z] [INFO] Planning complete — Building the app next.\n" +
-		"[2026-08-10T12:00:00Z] [WARNING] Model provider unavailable; retrying — retry 1 of 3\n" +
+		"[2026-08-10T12:00:00Z] [WARNING] Model provider unavailable. Retrying. — retry 1 of 3\n" +
 		"[2026-08-10T12:00:00Z] [INFO] Current revision accepted\n"
 	var out bytes.Buffer
 	printStructuredLogs(&out, events, logViewOptions{All: true, Active: true})
@@ -216,7 +216,7 @@ func TestRenderedLogRowUsesStandardSeverityLevels(t *testing.T) {
 			"max_failures":         5,
 		},
 	})
-	if !visible || retry.Level != "WARNING" || retry.Summary != "Model provider unavailable; retrying" || retry.Detail != "retry 2 of 5" {
+	if !visible || retry.Level != "WARNING" || retry.Summary != "Model provider unavailable. Retrying." || retry.Detail != "retry 2 of 5" {
 		t.Fatalf("retry row = %#v visible=%v", retry, visible)
 	}
 
@@ -315,7 +315,7 @@ func TestRetryActivityDoesNotRequireRawDiagnostics(t *testing.T) {
 			"max_failures":         3,
 		},
 	})
-	if !visible || row.Level != "WARNING" || row.Summary != "Execution error; retrying" || row.Detail != "retry 2 of 3" {
+	if !visible || row.Level != "WARNING" || row.Summary != "Execution error. Retrying." || row.Detail != "retry 2 of 3" {
 		t.Fatalf("retry metadata did not produce activity: %#v visible=%v", row, visible)
 	}
 }

@@ -1081,11 +1081,11 @@ func TestListRefusesFiltersItDoesNotTake(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"comments", "--filter", "on=p_3f9a2b7c"}, "error: comments can't be filtered by \"on\"; use goal, proposal, status, author\n"},
-		{[]string{"goals", "--filter", "author=me"}, "error: goals can't be filtered by \"author\"; use status\n"},
+		{[]string{"comments", "--filter", "on=p_3f9a2b7c"}, "error: comments can't be filtered by \"on\". Use goal, proposal, status, author\n"},
+		{[]string{"goals", "--filter", "author=me"}, "error: goals can't be filtered by \"author\". Use status\n"},
 		{[]string{"comments", "--filter", "status=open"}, "error: telos list comments requires --filter goal=GOAL or --filter proposal=PROPOSAL\n"},
 		{[]string{"proposals", "--wide"}, "error: --wide, --local, and --cloud apply only to Goals\n"},
-		{[]string{"changes"}, "error: unknown listing \"changes\"; use goals, proposals, or comments\n"},
+		{[]string{"changes"}, "error: Unknown listing \"changes\". Use goals, proposals, or comments.\n"},
 		{[]string{"proposals", "--filter", "goal=g_a,goal=g_b"}, "error: --filter takes goal once\n"},
 	} {
 		_, stderr, err := inferenceCLIProcess(t, append([]string{"list"}, tt.args...)...)

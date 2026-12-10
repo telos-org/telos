@@ -333,7 +333,7 @@ func TestMaterializePackageWritesADirectory(t *testing.T) {
 
 			markdown := filepath.Join(root, "copy.md")
 			if _, err := materializePackage(pulled, nil, markdown+suffix); err == nil ||
-				!strings.Contains(err.Error(), "not a Markdown file") {
+				!strings.Contains(err.Error(), "--output takes a directory") {
 				t.Fatalf("Markdown output error: %v", err)
 			}
 			if _, err := os.Lstat(markdown); !os.IsNotExist(err) {

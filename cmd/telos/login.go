@@ -17,7 +17,7 @@ import (
 
 func cmdLogin(args []string) {
 	fs := newCommandFlagSet("login", "telos login [flags]")
-	endpoint := fs.String("endpoint", "", "API endpoint; defaults to $TELOS_API_ENDPOINT, then saved config, then "+cloud.DefaultAPIEndpoint)
+	endpoint := fs.String("endpoint", "", "API endpoint. Defaults to $TELOS_API_ENDPOINT, then saved config, then "+cloud.DefaultAPIEndpoint)
 	parseFlags(fs, args)
 	requireArgCount(fs, 0, "no positional arguments")
 
@@ -145,11 +145,11 @@ func browserLogin(endpoint string) (string, error) {
 			return "", errors.New("login was denied in the browser")
 		default: // expired, claimed
 			fmt.Println()
-			return "", fmt.Errorf("login request %s; run `telos login` again", poll.Status)
+			return "", fmt.Errorf("Login request %s. Run `telos login` again.", poll.Status)
 		}
 	}
 	fmt.Println()
-	return "", errors.New("timed out waiting for approval; run `telos login` again")
+	return "", errors.New("Approval timed out. Run `telos login` again.")
 }
 
 func openBrowser(url string) error {

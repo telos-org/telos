@@ -70,7 +70,7 @@ func cmdUpdate(args []string) {
 
 func updateCLI(executable, current, requested, baseURL string, client *http.Client) (installationUpdate, error) {
 	if current == "dev" || strings.HasPrefix(current, "v0.0.0-dev.") {
-		return installationUpdate{}, fmt.Errorf("development builds must be rebuilt from source; install a released CLI to use telos update")
+		return installationUpdate{}, fmt.Errorf("Rebuild development builds from source. Install a released CLI to use telos update.")
 	}
 	version := requested
 	if version == "" {
@@ -78,7 +78,7 @@ func updateCLI(executable, current, requested, baseURL string, client *http.Clie
 	}
 	if version != "latest" {
 		if !validCLIReleaseVersion(version) {
-			return installationUpdate{}, fmt.Errorf("invalid release version %q; use latest or a version such as v0.1.5", version)
+			return installationUpdate{}, fmt.Errorf("Invalid release version %q. Use latest or a version such as v0.1.5", version)
 		}
 		version = "v" + strings.TrimPrefix(version, "v")
 	}
@@ -130,7 +130,7 @@ func cliUpdateTarget(executable string) (string, error) {
 		{"/opt/local/", "port upgrade telos"},
 	} {
 		if strings.Contains(filepath.ToSlash(target), managed.path) {
-			return "", fmt.Errorf("CLI is package-manager-owned; update it with %s", managed.command)
+			return "", fmt.Errorf("Your package manager installed the CLI. Update it with %s", managed.command)
 		}
 	}
 	info, err := os.Stat(target)
