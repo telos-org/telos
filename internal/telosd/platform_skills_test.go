@@ -31,7 +31,7 @@ func TestInstallPlatformSkills(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("TELOS_PACKAGE_BUNDLE_BASE_URL", server.URL+"/api/packages/blobs")
-	t.Setenv(platformSkillsEnv, fmt.Sprintf(`[{"name":"telos-cloud","digest":%q}]`, digest))
+	t.Setenv(spec.PlatformSkillsEnv, fmt.Sprintf(`[{"name":"telos-cloud","digest":%q}]`, digest))
 	materializer := newApplyPackageMaterializer(t.TempDir(), "runtime-token")
 	if err := installPlatformSkills(context.Background(), materializer); err != nil {
 		t.Fatal(err)
@@ -61,7 +61,7 @@ func TestInstallPlatformSkillsReplacesExistingVersion(t *testing.T) {
 	digest, bundle := platformSkillBundle(t, "")
 	if err := installPlatformSkill(
 		root,
-		platformSkill{Name: "telos-cloud", Digest: digest},
+		spec.PlatformSkill{Name: "telos-cloud", Digest: digest},
 		bundle,
 	); err != nil {
 		t.Fatal(err)
@@ -94,16 +94,4 @@ func platformSkillBundle(t *testing.T, body string) (string, []byte) {
 		t.Fatal(err)
 	}
 	return digest, bundle
-}
-
-func TestConfiguredPlatformSkillsRejectsDuplicateNames(t *testing.T) {
-	digest := "sha256:" + strings.Repeat("a", 64)
-	t.Setenv(platformSkillsEnv, fmt.Sprintf(
-		`[{"name":"telos-cloud","digest":%q},{"name":"telos-cloud","digest":%q}]`,
-		digest,
-		digest,
-	))
-	if _, err := configuredPlatformSkills(); err == nil || !strings.Contains(err.Error(), "duplicate platform skill") {
-		t.Fatalf("configuredPlatformSkills error = %v", err)
-	}
 }

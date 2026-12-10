@@ -1187,6 +1187,51 @@ func TestRunLocalSessionPromptsShareTranscript(t *testing.T) {
 	}
 }
 
+func TestRunLocalSessionGradesPlatformSkills(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	skillDir := filepath.Join(home, ".agents", "skills", "telos-design")
+	if err := os.MkdirAll(skillDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	skill := "---\nname: telos-design\ndescription: Finished UI.\n---\nDesign"
+	if err := os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte(skill), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(spec.PlatformSkillsEnv, `[{"name":"telos-design","digest":"sha256:`+strings.Repeat("a", 64)+`"}]`)
+
+	dir := t.TempDir()
+	specPath := writeTestSpec(t, dir)
+	orig, _ := os.Getwd()
+	os.Chdir(dir)
+	defer os.Chdir(orig)
+
+	session, err := CreateLocalSession(specPath, LocalRunConfig{})
+	if err != nil {
+		t.Fatalf("CreateLocalSession: %v", err)
+	}
+	exec := &fakeExecutor{
+		proverResult: game.TurnResult{
+			Role:   "prover",
+			Status: game.StatusContinue,
+			Logs:   "Built it.\n\n<progress_update>Built</progress_update>",
+		},
+		verifierResult: game.TurnResult{
+			Role:   "verifier",
+			Status: game.StatusConcede,
+			Logs:   "OK\n\n<status>CONCEDE</status>\n",
+		},
+	}
+	if _, err := RunLocalSessionWithExecutor(session.SessionDir, exec); err != nil {
+		t.Fatalf("RunLocalSession: %v", err)
+	}
+
+	verifierTask := exec.taskAt(1)
+	if !strings.Contains(verifierTask, "`telos-design` - required evaluation rubric") {
+		t.Fatalf("verifier task does not grade the platform skill:\n%s", verifierTask)
+	}
+}
+
 func TestRunLocalSessionRemovesWorkspaceAfterCheckpoint(t *testing.T) {
 	dir := t.TempDir()
 	specPath := writeTestSpec(t, dir)

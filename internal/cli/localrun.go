@@ -183,6 +183,9 @@ func RunLocalSessionWithExecutor(sessionDir string, exec game.AgentExecutor) (*g
 	if err != nil {
 		return nil, err
 	}
+	if err := spec.RequirePlatformSkills(compiled); err != nil {
+		return nil, err
+	}
 
 	specDir := filepath.Dir(*sessionSpecPath)
 	state := game.NewPVGState(compiled.Environment.Name, specDir, manifest.SessionID)
