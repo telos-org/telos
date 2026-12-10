@@ -26,10 +26,14 @@ const execMaxTimeout = 80 * time.Second
 // execMaxStdinBytes is the most stdin Telos takes for a command.
 const execMaxStdinBytes = 2 << 20
 
-const execUsage = "telos exec GOAL [flags] -- COMMAND [ARG...]\n\n" +
-	"Runs COMMAND, with no shell, in the workspace of a Cloud Goal that\n" +
-	"telos pause has paused. Exits with COMMAND's exit code, 128 plus the signal\n" +
-	"that ended it, 255 if Telos fails, or 2 for a usage error."
+const execUsage = `telos exec GOAL [flags] -- COMMAND [ARG...]
+
+Runs COMMAND, with no shell, in the workspace of a Cloud Goal that
+telos pause has paused. Exits with COMMAND's exit code, 128 plus the signal
+that ended it, 255 if Telos fails, or 2 for a usage error.
+
+Check disk usage in a paused Goal's workspace:
+  telos exec g_c7d2f0a4e8 -- df -h .`
 
 // cmdExec runs one command in a paused Goal's workspace and passes on its
 // output and exit code.
