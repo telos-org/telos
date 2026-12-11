@@ -27,6 +27,7 @@ type preparedCloudApply struct {
 	record      *cloud.PackageVersionRecord
 	skills      []packageSkillPublication
 	inference   *cloud.InferenceSelection
+	access      string // sent to Cloud: a new Goal's, or a change to an existing Goal's
 	proposed    applyState
 	current     *applyState
 	baselineErr error
@@ -70,8 +71,8 @@ func prepareCloudApply(control *cloud.Client, input string, options cloudApplyOp
 		return nil, fmt.Errorf("--force applies only to an update, and %s has no Goal named %s yet", control.ContextName(), prepared.name)
 	case prepared.goal != nil && !prepared.goal.CanDeploy:
 		return nil, proposalRequiredError(prepared.goal, input, nil)
-	case prepared.goal != nil && (options.model != nil || options.thinking != nil) && !prepared.goal.CanChangeSettings:
-		return nil, fmt.Errorf("only workspace admins can change %s's model or thinking", prepared.goal.Name)
+	case prepared.goal != nil && (options.model != nil || options.thinking != nil || options.access != nil) && !prepared.goal.CanChangeSettings:
+		return nil, fmt.Errorf("only workspace admins can change %s's model, thinking, or access", prepared.goal.Name)
 	case prepared.goal == nil:
 		if options.newGoalSettings != nil {
 			prepared.runtime, err = options.newGoalSettings()
@@ -118,7 +119,27 @@ func prepareCloudApply(control *cloud.Client, input string, options cloudApplyOp
 			return nil, err
 		}
 	}
+	prepareApplyAccess(prepared, options.access)
 	return prepared, nil
+}
+
+// prepareApplyAccess resolves the service access a Goal would have. New Goals
+// are private unless --access says otherwise.
+func prepareApplyAccess(prepared *preparedCloudApply, access *string) {
+	value, source := "private", previewSourceCloud
+	if prepared.goal != nil {
+		value, source = prepared.goal.Access, previewSourceGoal
+		if prepared.current != nil {
+			prepared.current.Access, prepared.current.AccessSource = value, source
+		}
+	}
+	if access != nil {
+		if prepared.goal == nil || *access != value {
+			prepared.access = *access
+		}
+		value, source = *access, previewSourceOverride
+	}
+	prepared.proposed.Access, prepared.proposed.AccessSource = value, source
 }
 
 type applyState struct {
@@ -137,6 +158,8 @@ type applyState struct {
 	ModelSource    previewSettingSource      `json:"model_source,omitempty"`
 	Thinking       string                    `json:"thinking,omitempty"`
 	ThinkingSource previewSettingSource      `json:"thinking_source,omitempty"`
+	Access         string                    `json:"access,omitempty"`
+	AccessSource   previewSettingSource      `json:"access_source,omitempty"`
 }
 
 func registryApplyPackageState(pkg *pulledPackage) (applyState, error) {
@@ -404,7 +427,7 @@ func previewCloudApply(
 		current := prepared.current
 		preview.Current = current
 		if proposed.Digest != "" && proposed.Digest == current.Digest {
-			if applyInferenceUnchanged(current, &proposed) {
+			if applyInferenceUnchanged(current, &proposed) && prepared.access == "" {
 				preview.Operation = "unchanged"
 			}
 			if proposed.Ref != current.Ref {
@@ -474,14 +497,17 @@ func printApplyPreview(out io.Writer, preview *applyPreview, jsonOut bool) {
 			printPreviewStateDelta(out, *preview.Current, proposed)
 		}
 	}
-	model := previewInferenceValue(proposed.Model, proposed.ModelSource)
-	thinking := previewInferenceValue(proposed.Thinking, proposed.ThinkingSource)
+	model := previewSettingValue(proposed.Model, proposed.ModelSource)
+	thinking := previewSettingValue(proposed.Thinking, proposed.ThinkingSource)
+	access := proposed.Access
 	if preview.Current != nil {
-		model = previewInferenceDelta(preview.Current.Model, proposed.Model, proposed.ModelSource)
-		thinking = previewInferenceDelta(preview.Current.Thinking, proposed.Thinking, proposed.ThinkingSource)
+		model = previewSettingDelta(preview.Current.Model, proposed.Model, proposed.ModelSource)
+		thinking = previewSettingDelta(preview.Current.Thinking, proposed.Thinking, proposed.ThinkingSource)
+		access = previewSettingDelta(preview.Current.Access, proposed.Access, proposed.AccessSource)
 	}
 	printSummaryField(out, "Model", model)
 	printSummaryField(out, "Thinking", thinking)
+	printSummaryField(out, "Access", access)
 	printApplyDetails(out, preview)
 }
 
@@ -510,8 +536,8 @@ func printApplyDetails(out io.Writer, preview *applyPreview) {
 	}
 }
 
-func previewInferenceDelta(current, proposed string, source previewSettingSource) string {
-	value := previewInferenceValue(proposed, source)
+func previewSettingDelta(current, proposed string, source previewSettingSource) string {
+	value := previewSettingValue(proposed, source)
 	if source == previewSourceGoal {
 		return "unchanged"
 	}
@@ -521,7 +547,7 @@ func previewInferenceDelta(current, proposed string, source previewSettingSource
 	return previewDeltaValue(current, value)
 }
 
-func previewInferenceValue(value string, source previewSettingSource) string {
+func previewSettingValue(value string, source previewSettingSource) string {
 	switch source {
 	case previewSourceGoal:
 		if value == "" {

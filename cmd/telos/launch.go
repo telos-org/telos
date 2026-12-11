@@ -42,12 +42,15 @@ func cmdLaunch(command, action string, args []string) {
 	dryRun, includeDiff := &dryRunValue, &diffValue
 	messageValue := ""
 	message := &messageValue
+	accessValue := ""
+	access := &accessValue
 	if command == "apply" {
 		force = fs.Bool("force", false, "Deploy even if the current revision has not been snapshotted")
 		message = fs.String("message", "", "Revision message (required)")
 		fs.StringVar(message, "m", "", "Same as --message")
 		dryRun = fs.Bool("dry-run", false, "Preview a spec or package without publishing or changing a Goal")
 		includeDiff = fs.Bool("diff", false, "Show spec and skill file diffs for a spec or package")
+		access = fs.String("access", "", "Who can open the Goal's service: private (Telos sign-in required) or public (anyone). Creation defaults to private; updates preserve the current access unless specified")
 	}
 	modelHelp := "Model as <provider>/<model> (e.g. openai-codex/gpt-5.5). Defaults to $TELOS_MODEL"
 	thinkingHelp := "Thinking effort: low, medium, high, or xhigh. Defaults to $TELOS_THINKING, then high for local runs"
@@ -93,11 +96,16 @@ func cmdLaunch(command, action string, args []string) {
 			fmt.Fprintf(os.Stderr, "error: %v\n", err)
 			os.Exit(2)
 		}
+		*access = strings.TrimSpace(*access)
+		if flagNameSet(fs, "access") && *access != "private" && *access != "public" {
+			fmt.Fprintln(os.Stderr, "error: --access must be private or public")
+			os.Exit(2)
+		}
 		requireArgCount(fs, 1, "one SPEC.md, PACKAGE, or PROPOSAL")
 		requireIDKind("apply", fs.Arg(0), "SPEC.md or a PROPOSAL", "goal", "proposal")
 		if isProposalID(fs.Arg(0)) {
-			if flagNamesSet(fs, "m", "message", "model", "thinking") {
-				exitUsage("-m, --model, and --thinking apply only to a spec")
+			if flagNamesSet(fs, "m", "message", "model", "thinking", "access") {
+				exitUsage("-m, --model, --thinking, and --access apply only to a spec")
 			}
 			if *dryRun || *includeDiff {
 				exitUsage("--dry-run and --diff apply to specs and packages. Use telos describe PROPOSAL to preview a proposal.")
@@ -161,6 +169,9 @@ func cmdLaunch(command, action string, args []string) {
 		}
 		if flagNameSet(fs, "thinking") {
 			options.thinking = thinking
+		}
+		if flagNameSet(fs, "access") {
+			options.access = access
 		}
 		applyCloudControl(specArg, options)
 		return
@@ -290,6 +301,7 @@ type cloudApplyOptions struct {
 	includeDiff     bool
 	model           *string
 	thinking        *string
+	access          *string
 	newGoalSettings func() (sessionRuntimeConfig, error)
 }
 
@@ -355,7 +367,7 @@ func applyCloudControl(
 	if prepared.current != nil {
 		currentRef = prepared.current.Ref
 	}
-	if goalUnchanged(prepared.goal, session) {
+	if goalUnchanged(prepared.goal, session) && prepared.access == "" {
 		operation = "unchanged"
 	}
 	if options.json {
@@ -388,6 +400,12 @@ func applyCloudControl(
 
 func applyCloudSessionPackage(control *cloud.Client, prepared *preparedCloudApply, options cloudApplyOptions) (string, *cloud.SessionRecord, error) {
 	if prepared.goal != nil {
+		// Change access first, so a Goal that cannot apply it is left as it was.
+		if prepared.access != "" {
+			if err := control.SetSessionAccess(prepared.goal.ID, prepared.access); err != nil {
+				return "", nil, err
+			}
+		}
 		session, err := control.UpdateSession(prepared.goal.ID, cloud.SessionUpdateOptions{
 			PackageRef:                prepared.record.Ref,
 			ExpectedCurrentRevisionID: prepared.goal.CurrentRevisionID,
@@ -396,7 +414,11 @@ func applyCloudSessionPackage(control *cloud.Client, prepared *preparedCloudAppl
 			Inference:                 prepared.inference,
 			AgentThinking:             options.thinking,
 		})
-		return "updated", session, actionableDeploymentUpdateError(goalNotFound(err, prepared.goal.ID, control.ContextName()), options.force)
+		err = actionableDeploymentUpdateError(goalNotFound(err, prepared.goal.ID, control.ContextName()), options.force)
+		if err != nil && prepared.access != "" {
+			err = fmt.Errorf("access is now %s, but the rest of the apply failed: %w", prepared.access, err)
+		}
+		return "updated", session, err
 	}
 	session, err := control.CreateSession(cloud.SessionCreateOptions{
 		Name:            prepared.name,
@@ -404,6 +426,7 @@ func applyCloudSessionPackage(control *cloud.Client, prepared *preparedCloudAppl
 		AgentThinking:   prepared.runtime.Thinking,
 		Inference:       prepared.inference,
 		RevisionMessage: options.message,
+		Access:          prepared.access,
 	})
 	return "created", session, err
 }

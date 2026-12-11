@@ -168,6 +168,9 @@ func printCloudSessionDescriptionForContext(
 	}
 	if session.ServiceURL != nil && strings.TrimSpace(*session.ServiceURL) != "" {
 		printSummaryField(out, "Service", strings.TrimSpace(*session.ServiceURL))
+		if session.Access != "" {
+			printSummaryField(out, "Access", session.Access)
+		}
 	}
 	printGoalCost(out, cost)
 	if session.Reason != "" {

@@ -99,11 +99,12 @@ type SessionRecord struct {
 	// CanDeploy is whether the viewer may deploy a spec directly, rather than
 	// propose it.
 	CanDeploy bool `json:"can_deploy"`
-	// CanChangeSettings is whether the viewer may change the model or
-	// thinking: workspace admins only.
+	// CanChangeSettings is whether the viewer may change the model,
+	// thinking, or access: workspace admins only.
 	CanChangeSettings bool    `json:"can_change_settings"`
 	ServiceURL        *string `json:"service_url,omitempty"`
-	DashboardURL      *string `json:"dashboard_url,omitempty"`
+	// Access says who may open the service: private or public.
+	Access string `json:"access,omitempty"`
 	// FailureReason is the raw lifecycle error; only --json shows it.
 	FailureReason *string `json:"failure_reason,omitempty"`
 	CreatedAt     string  `json:"created_at"`
@@ -117,6 +118,8 @@ type SessionCreateOptions struct {
 	AgentTimeoutSec *int
 	Inference       *InferenceSelection
 	RevisionMessage string
+	// Access is private or public; empty leaves Cloud's default, private.
+	Access string
 }
 
 type SessionUpdateOptions struct {
@@ -615,6 +618,9 @@ func (c *Client) CreateSession(opts SessionCreateOptions) (*SessionRecord, error
 	if opts.RevisionMessage != "" {
 		payload["revision_message"] = opts.RevisionMessage
 	}
+	if opts.Access != "" {
+		payload["access"] = opts.Access
+	}
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return nil, err
@@ -652,6 +658,24 @@ func (c *Client) UpdateSession(sessionID string, opts SessionUpdateOptions) (*Se
 		return nil, err
 	}
 	return &response, nil
+}
+
+// SetSessionAccess sets who may open a Goal's service: private or public.
+// Workspace admins only.
+func (c *Client) SetSessionAccess(sessionID, access string) error {
+	body, err := json.Marshal(map[string]string{"access": access})
+	if err != nil {
+		return err
+	}
+	resp, err := c.do("PUT", "/api/deployments/"+url.PathEscape(sessionID)+"/access", body)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return readError(resp)
+	}
+	return nil
 }
 
 func (c *Client) ListSessions() ([]SessionRecord, error) {

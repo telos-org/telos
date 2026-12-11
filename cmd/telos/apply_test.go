@@ -260,19 +260,22 @@ func TestDryRunSettingsTextOnlyShowsChangedValues(t *testing.T) {
 		CurrentRevisionID: "rev_before", AgentModel: "telos-bifrost/telos/default", AgentThinking: "high",
 		Inference:          &cloud.InferenceSummary{Source: "managed", Tier: "default"},
 		InferenceSelection: &cloud.InferenceSelection{Source: "managed", Tier: "default"},
+		Access:             "public",
 	})
 	server := inferenceTestServer(t, handlers)
 	defer server.Close()
 	configureInferenceApplyTest(t, server.URL)
 	for _, tt := range []struct {
-		name, operation, model, thinking string
-		args                             []string
+		name, operation, model, thinking, access string
+		args                                     []string
 	}{
-		{"thinking only", "update", "unchanged", "high -> off", []string{"--thinking", "off"}},
-		{"model only", "update", "telos/default -> telos/max", "unchanged", []string{"--model", "telos/max"}},
-		{"same model preserves thinking", "unchanged", "telos/default", "unchanged", []string{"--model", "telos/default"}},
-		{"model and thinking", "update", "telos/default -> telos/max", "high -> low", []string{"--model", "telos/max", "--thinking", "low"}},
-		{"unchanged", "unchanged", "telos/default", "high", []string{"--model", "telos/default", "--thinking", "high"}},
+		{"thinking only", "update", "unchanged", "high -> off", "unchanged", []string{"--thinking", "off"}},
+		{"model only", "update", "telos/default -> telos/max", "unchanged", "unchanged", []string{"--model", "telos/max"}},
+		{"same model preserves thinking", "unchanged", "telos/default", "unchanged", "unchanged", []string{"--model", "telos/default"}},
+		{"model and thinking", "update", "telos/default -> telos/max", "high -> low", "unchanged", []string{"--model", "telos/max", "--thinking", "low"}},
+		{"unchanged", "unchanged", "telos/default", "high", "unchanged", []string{"--model", "telos/default", "--thinking", "high"}},
+		{"access only", "update", "unchanged", "unchanged", "public -> private", []string{"--access", "private"}},
+		{"same access", "unchanged", "unchanged", "unchanged", "public", []string{"--access", "public"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			args := append([]string{"@telos/demo:1.2.3", "--dry-run"}, tt.args...)
@@ -285,6 +288,7 @@ func TestDryRunSettingsTextOnlyShowsChangedValues(t *testing.T) {
 				"Package   @telos/demo:1.2.3",
 				"Model     " + tt.model,
 				"Thinking  " + tt.thinking,
+				"Access    " + tt.access,
 				"",
 			}
 			if tt.operation == "unchanged" {
