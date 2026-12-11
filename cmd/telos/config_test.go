@@ -36,7 +36,7 @@ func TestCmdConfigSetsContextAndPreservesLogin(t *testing.T) {
 	out := captureStdout(t, func() {
 		cmdConfig([]string{"--context", "@telos"})
 	})
-	if !strings.Contains(out, "context set to @telos") {
+	if !strings.Contains(out, "Context set to @telos") {
 		t.Fatalf("output = %q", out)
 	}
 	stored, err := config.LoadStoredConfig()
@@ -394,7 +394,7 @@ func TestCmdConfigClearsResolvedPersonalContext(t *testing.T) {
 			out := captureStdout(t, func() {
 				cmdConfig([]string{"--context", value})
 			})
-			if !strings.Contains(out, "context set to personal") {
+			if !strings.Contains(out, "Context set to personal") {
 				t.Fatalf("output = %q", out)
 			}
 			stored, err := config.LoadStoredConfig()
@@ -438,7 +438,7 @@ func TestCmdConfigSurfacesAuthenticationFailure(t *testing.T) {
 			out := captureStdout(t, func() {
 				cmdConfig(nil)
 			})
-			if got := configOutputValue(t, out, "Authentication"); got != "invalid. Run `telos login`" {
+			if got := configOutputValue(t, out, "Authentication"); got != "invalid (run `telos login`)" {
 				t.Fatalf("authentication = %q", got)
 			}
 			for _, want := range []string{"token rejected", fmt.Sprintf("HTTP %d", statusCode)} {
@@ -463,7 +463,7 @@ func TestCmdConfigShowsUnauthenticatedLocalValues(t *testing.T) {
 	out := captureStdout(t, func() {
 		cmdConfig(nil)
 	})
-	for _, want := range []string{"https://api.usetelos.ai", "not configured. Run `telos login`", "org_telos"} {
+	for _, want := range []string{"https://api.usetelos.ai", "not configured (run `telos login`)", "org_telos"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("output %q does not contain %q", out, want)
 		}

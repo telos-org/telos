@@ -147,7 +147,7 @@ func requireRegistryPrivacyCapability(client *cloud.Client) error {
 		return fmt.Errorf("check Registry rollout: %w", err)
 	}
 	if !capabilities.RegistryPrivacy {
-		return fmt.Errorf("Registry public access is not enabled on this control plane")
+		return fmt.Errorf("Public Registry access isn't enabled on this control plane.")
 	}
 	return nil
 }
@@ -156,9 +156,9 @@ func packageSpec(input, contextOverride string) (*specPackage, error) {
 	path, ok := existingSpecPath(input)
 	if !ok {
 		if input == "" {
-			return nil, fmt.Errorf("empty spec")
+			return nil, fmt.Errorf("The spec is empty.")
 		}
-		return nil, fmt.Errorf("spec file not found: %s", input)
+		return nil, fmt.Errorf("Can't find spec file %s.", input)
 	}
 	if err := prepareRegistrySkillsForContext(path, contextOverride); err != nil {
 		return nil, err
@@ -192,14 +192,14 @@ func packageSkillDir(input string, versionOverride string) (*skillPackage, bool,
 	}
 	raw, body, ok := spec.ParseFrontmatter(string(data))
 	if !ok {
-		return nil, true, fmt.Errorf("%s has no valid YAML frontmatter", skillPath)
+		return nil, true, fmt.Errorf("%s has no valid YAML frontmatter. Start it with a --- block that sets name.", skillPath)
 	}
 	if strings.TrimSpace(body) == "" {
-		return nil, true, fmt.Errorf("%s has empty instructions", skillPath)
+		return nil, true, fmt.Errorf("%s has no instructions after its frontmatter.", skillPath)
 	}
 	name, ok := raw["name"].(string)
 	if !ok || strings.TrimSpace(name) == "" {
-		return nil, true, fmt.Errorf("%s frontmatter must set name", skillPath)
+		return nil, true, fmt.Errorf("%s frontmatter must set name.", skillPath)
 	}
 	version := strings.TrimSpace(versionOverride)
 	if version == "" {
@@ -259,7 +259,7 @@ func readSkillPublishFiles(root string) (map[string]cloud.SkillFile, error) {
 			return err
 		}
 		if !info.Mode().IsRegular() {
-			return fmt.Errorf("skill contains non-regular file: %s", path)
+			return fmt.Errorf("%s isn't a regular file. Skills can contain only regular files.", path)
 		}
 		rel, err := filepath.Rel(root, path)
 		if err != nil {
@@ -280,7 +280,7 @@ func readSkillPublishFiles(root string) (map[string]cloud.SkillFile, error) {
 		return nil, err
 	}
 	if _, ok := files["SKILL.md"]; !ok {
-		return nil, fmt.Errorf("skill missing SKILL.md")
+		return nil, fmt.Errorf("The skill directory has no SKILL.md.")
 	}
 	return files, nil
 }
@@ -381,7 +381,7 @@ func registryPublicationError(err error) error {
 		)
 	case "registry_dependency_digest_mismatch":
 		return fmt.Errorf(
-			"The dependency digest doesn’t match its exact Registry version. Rebuild the package lock: %w",
+			"The dependency digest doesn't match its exact Registry version. Rebuild the package lock: %w",
 			err,
 		)
 	case "registry_dependency_unavailable":
@@ -435,7 +435,7 @@ func preparePackageSkills(client *cloud.Client, compiled *spec.CompiledEnvironme
 			return nil, err
 		}
 		if !ok {
-			return nil, fmt.Errorf("skill %q is not publishable: %s", resolved.Name, resolved.Path)
+			return nil, fmt.Errorf("Skill %q can't be published: %s", resolved.Name, resolved.Path)
 		}
 		publications = append(publications, packageSkillPublication{name: resolved.Name, skill: skill})
 	}
@@ -489,7 +489,7 @@ func defaultPublishScope(client *cloud.Client) (string, error) {
 			return scope, nil
 		}
 	}
-	return "", fmt.Errorf("the selected context has no handle to publish under")
+	return "", fmt.Errorf("The selected context has no handle to publish under. Claim a handle first, or choose another context with --context.")
 }
 
 func pushPackageSkill(
@@ -677,10 +677,10 @@ func pushSkillPackageWithVisibility(
 func normalizePackageVersion(raw string) (string, error) {
 	version := strings.TrimSpace(raw)
 	if version == "" {
-		return "", fmt.Errorf("Package version is required. Set `version: 1.0.0` in SPEC.md frontmatter.")
+		return "", fmt.Errorf("Package version is required. Set version: 1.0.0 in the SPEC.md frontmatter.")
 	}
 	if strings.HasPrefix(version, "v") {
-		return "", fmt.Errorf("package version must not start with v: %s", version)
+		return "", fmt.Errorf("Package version %s can't start with v. Use 1.2.3, not v1.2.3.", version)
 	}
 	suffixAt := strings.IndexAny(version, "-+")
 	main := version
@@ -690,15 +690,15 @@ func normalizePackageVersion(raw string) (string, error) {
 		suffix = version[suffixAt:]
 	}
 	if main == "" {
-		return "", fmt.Errorf("package version must be semver: %s", version)
+		return "", fmt.Errorf("Package version %s isn't a semantic version, such as 1.2.0.", version)
 	}
 	parts := strings.Split(main, ".")
 	if len(parts) > 3 {
-		return "", fmt.Errorf("package version must be semver: %s", version)
+		return "", fmt.Errorf("Package version %s isn't a semantic version, such as 1.2.0.", version)
 	}
 	for _, part := range parts {
 		if !packageVersionNumberRE.MatchString(part) {
-			return "", fmt.Errorf("package version must be semver: %s", version)
+			return "", fmt.Errorf("Package version %s isn't a semantic version, such as 1.2.0.", version)
 		}
 	}
 	for len(parts) < 3 {
@@ -706,7 +706,7 @@ func normalizePackageVersion(raw string) (string, error) {
 	}
 	normalized := strings.Join(parts, ".") + suffix
 	if !packageSemverRE.MatchString(normalized) {
-		return "", fmt.Errorf("package version must be semver: %s", version)
+		return "", fmt.Errorf("Package version %s isn't a semantic version, such as 1.2.0.", version)
 	}
 	return normalized, nil
 }

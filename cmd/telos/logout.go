@@ -21,7 +21,7 @@ func cmdLogout(args []string) {
 		os.Exit(1)
 	}
 	if stored.AuthToken == "" && os.Getenv(config.AuthTokenEnv) == "" {
-		fmt.Println("not logged in")
+		fmt.Println("You're not logged in.")
 		return
 	}
 	if os.Getenv(config.AuthTokenEnv) != "" {
@@ -33,7 +33,7 @@ func cmdLogout(args []string) {
 		}
 		// Best-effort server-side revoke so the credential dies with the login.
 		if err := cloud.NewClient(endpoint, stored.AuthToken).RevokeAPIToken(tokenID); err != nil {
-			fmt.Fprintf(os.Stderr, "warning: token not revoked server-side: %v\n", err)
+			fmt.Fprintf(os.Stderr, "warning: Couldn't revoke the token on the server: %v\n", err)
 		}
 	}
 
@@ -42,5 +42,5 @@ func cmdLogout(args []string) {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}
-	fmt.Println("logged out")
+	fmt.Println("Logged out.")
 }

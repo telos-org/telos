@@ -119,7 +119,7 @@ func TestAnonymousRegistryContextPrecedence(t *testing.T) {
 			}
 			client, err := RegistryReadClientForContext(tt.flag)
 			if tt.wantError {
-				if err == nil || !strings.Contains(err.Error(), "requires login") {
+				if err == nil || !strings.Contains(err.Error(), "requires you to log in") {
 					t.Fatalf("client = %#v, error = %v; want login required", client, err)
 				}
 				return

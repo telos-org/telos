@@ -60,7 +60,7 @@ func TestLoadEnvironmentEmptyBody(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for empty body")
 	}
-	if !strings.Contains(err.Error(), "spec body is empty") {
+	if !strings.Contains(err.Error(), "add the spec's instructions below the frontmatter") {
 		t.Errorf("unexpected error: %v", err)
 	}
 }
@@ -196,7 +196,7 @@ func TestLoadEnvironmentRejectsScopedSkillLocalSubstitution(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected scoped registry ref to reject local substitution")
 	}
-	if !strings.Contains(err.Error(), "cannot resolve to local skills") {
+	if !strings.Contains(err.Error(), "can't resolve to local skills") {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }

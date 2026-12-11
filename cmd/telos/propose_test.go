@@ -48,9 +48,9 @@ func TestProposeOpensAProposalOnTheGoalTheSpecNames(t *testing.T) {
 		},
 	}))
 	out, stderr, err := applyTestProcess(t, applyTestSpec(t), "propose", "SPEC.md", "-t", "Add a weekly digest")
-	want := "opened proposal p_3f9a2b7c for reading-list\n" +
+	want := "Opened proposal p_3f9a2b7c for reading-list.\n" +
 		"View: https://usetelos.ai/p\n" +
-		"To update it: telos propose SPEC.md --onto p_3f9a2b7c -m \"MSG\"\n"
+		"To update it, run:\n  telos propose SPEC.md --onto p_3f9a2b7c -m \"MESSAGE\"\n"
 	if err != nil || out != want {
 		t.Fatalf("err=%v stderr=%q stdout=%q, want %q", err, stderr, out, want)
 	}
@@ -69,7 +69,7 @@ func TestProposeOntoAddsAnUpdateAndRenamesInOneRequest(t *testing.T) {
 			respondJSON(renamed)(w, r)
 		},
 	}))
-	want := "updated p_3f9a2b7c\nrenamed p_3f9a2b7c to \"Add a Monday digest\"\n"
+	want := "Updated p_3f9a2b7c.\nRenamed p_3f9a2b7c to \"Add a Monday digest\".\n"
 	for _, flags := range [][]string{{"-m", "-t"}, {"--message", "--title"}} {
 		out, stderr, err := applyTestProcess(t, applyTestSpec(t), "propose", "SPEC.md", "--onto", "p_3f9a2b7c", flags[0], "Send on Mondays", flags[1], "Add a Monday digest")
 		if err != nil || out != want {
@@ -219,7 +219,7 @@ func TestProposalCommandsRequireLogin(t *testing.T) {
 		{"list", "proposals"},
 	} {
 		_, stderr, err := inferenceCLIProcess(t, args...)
-		if want := "error: Run `telos login` before using this Cloud command.\n"; err == nil || stderr != want {
+		if want := "error: You're not logged in. Run `telos login` first.\n"; err == nil || stderr != want {
 			t.Fatalf("%v: err=%v stderr=%q, want %q", args, err, stderr, want)
 		}
 	}

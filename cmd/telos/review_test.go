@@ -14,7 +14,7 @@ func TestReviewRecordsAVerdictOnTheLatestUpdate(t *testing.T) {
 	}{
 		{"--approved", "approved", "approved \"Add a weekly digest\"\n"},
 		{"--blocked", "blocked", "blocked \"Add a weekly digest\"\n"},
-		{"--none", nil, "cleared your review of \"Add a weekly digest\"\n"},
+		{"--none", nil, "Cleared your review of \"Add a weekly digest\".\n"},
 	} {
 		t.Run(tt.flag, func(t *testing.T) {
 			proposalCLITest(t, map[string]http.HandlerFunc{
@@ -44,7 +44,7 @@ func TestReviewRecordsNothingWithoutExactlyOneVerdict(t *testing.T) {
 	})
 	for _, args := range [][]string{{"p_3f9a2b7c"}, {"p_3f9a2b7c", "--approved", "--blocked"}, {"p_3f9a2b7c", "--approved=false"}} {
 		_, stderr, err := inferenceCLIProcess(t, append([]string{"review"}, args...)...)
-		if want := "error: use one of --approved, --blocked, or --none\n"; err == nil || stderr != want || reviews.Load() != 0 {
+		if want := "error: Use one of --approved, --blocked, or --none.\n"; err == nil || stderr != want || reviews.Load() != 0 {
 			t.Fatalf("%v: err=%v reviews=%d stderr=%q, want %q", args, err, reviews.Load(), stderr, want)
 		}
 	}

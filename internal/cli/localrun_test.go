@@ -25,7 +25,7 @@ func TestSubmitLocalSessionWithoutRuntimeCreatesNoSession(t *testing.T) {
 	t.Chdir(workspace)
 	t.Setenv("TELOSD_PATH", filepath.Join(workspace, "missing-telosd"))
 	_, err := SubmitLocalSession(filepath.Join(workspace, "SPEC.md"), LocalRunConfig{Workspace: workspace})
-	if err == nil || !strings.Contains(err.Error(), "Set TELOSD_PATH to the telosd executable or unset it") {
+	if err == nil || !strings.Contains(err.Error(), "Fix or unset TELOSD_PATH") {
 		t.Fatalf("missing runtime error = %v", err)
 	}
 	entries, err := os.ReadDir(workspace)
@@ -375,9 +375,9 @@ func TestValidatePiModel(t *testing.T) {
 		{name: "custom configured", model: "custom/org/model"},
 		{name: "pi built-in provider", model: "openai/gpt-5.1"},
 		{name: "registry may contain additional models", model: "custom/org/extension-model"},
-		{name: "missing provider separator", model: "gpt-5.1", wantErr: `pi model "gpt-5.1" must use <provider>/<model-id>`},
-		{name: "missing provider", model: "/gpt-5.1", wantErr: `pi model "/gpt-5.1" must use <provider>/<model-id>`},
-		{name: "missing model", model: "openai/", wantErr: `pi model "openai/" must use <provider>/<model-id>`},
+		{name: "missing provider separator", model: "gpt-5.1", wantErr: `Model "gpt-5.1" isn't in PROVIDER/MODEL_ID form`},
+		{name: "missing provider", model: "/gpt-5.1", wantErr: `Model "/gpt-5.1" isn't in PROVIDER/MODEL_ID form`},
+		{name: "missing model", model: "openai/", wantErr: `Model "openai/" isn't in PROVIDER/MODEL_ID form`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -579,7 +579,7 @@ func TestCreateLocalSessionRejectsWorkspaceFile(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected invalid workspace error")
 	}
-	if !strings.Contains(err.Error(), "workspace path must be a directory") {
+	if !strings.Contains(err.Error(), "isn't a directory") {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
@@ -781,7 +781,7 @@ func TestCreateLocalSessionRejectsGitLFSWorkspace(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected git-lfs workspace error")
 	}
-	if !strings.Contains(err.Error(), "git-lfs") {
+	if !strings.Contains(err.Error(), "Git LFS") {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }

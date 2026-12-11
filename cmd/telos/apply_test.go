@@ -442,7 +442,7 @@ func TestApplyRejectsGoalPackageNameMismatch(t *testing.T) {
 	defer server.Close()
 	configureDryRunTest(t, server.URL)
 	for _, input := range []string{path, "@telos/other:1.0.0"} {
-		assertApplyRejected(t, input, `cannot change Goal goal_test spec name from "demo" to "other"`)
+		assertApplyRejected(t, input, `SPEC.md names "other", but Goal goal_test is named "demo"`)
 	}
 }
 
@@ -900,7 +900,7 @@ func TestDryRunAndApplyRejectInvalidLaterSkillBeforePublishing(t *testing.T) {
 			args = append(args, "--dry-run")
 		}
 		stdout, stderr, err := inferenceCLIProcess(t, args...)
-		if err == nil || stdout != "" || !strings.Contains(stderr, "must not start with v") {
+		if err == nil || stdout != "" || !strings.Contains(stderr, "can't start with v") {
 			t.Fatalf("dry run %v: error=%v, stdout=%s, stderr=%s", dryRun, err, stdout, stderr)
 		}
 	}
@@ -963,8 +963,8 @@ func TestApplyProposalReportsAnApplyThatDidNotFinish(t *testing.T) {
 		want   string
 	}{
 		{"failed", failed, "error: The Goal's runtime rejected the update.\n"},
-		{"stale", testProposal("stale"), "error: \"Add a weekly digest\" is stale because reading-list changed since it was opened\n" +
-			"To start over: telos pull goal_c7d2f0a4e8, then telos propose SPEC.md -t \"TITLE\"\n"},
+		{"stale", testProposal("stale"), "error: Proposal \"Add a weekly digest\" is stale because reading-list changed after it was opened.\n" +
+			"To start over, run:\n  telos pull goal_c7d2f0a4e8\nThen open a new proposal:\n  telos propose SPEC.md -t \"TITLE\"\n"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			proposalCLITest(t, map[string]http.HandlerFunc{
@@ -986,7 +986,7 @@ func TestApplyProposalShowsWhyCloudRefusedIt(t *testing.T) {
 			"proposal_stale",
 			"\"Add a weekly digest\" is stale because reading-list changed since it was opened",
 			"error: \"Add a weekly digest\" is stale because reading-list changed since it was opened\n" +
-				"To start over: telos pull goal_c7d2f0a4e8, then telos propose SPEC.md -t \"TITLE\"\n",
+				"To start over, run:\n  telos pull goal_c7d2f0a4e8\nThen open a new proposal:\n  telos propose SPEC.md -t \"TITLE\"\n",
 		},
 		{"proposal_blocked", "admin@example.com blocked \"Add a weekly digest\"", "error: admin@example.com blocked \"Add a weekly digest\"\n"},
 		{"approval_required", "\"Add a weekly digest\" needs an owner or admin to approve its latest update", "error: \"Add a weekly digest\" needs an owner or admin to approve its latest update\n"},

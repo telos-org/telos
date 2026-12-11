@@ -67,11 +67,11 @@ func prepareCloudApply(control *cloud.Client, input string, options cloudApplyOp
 	}
 	switch {
 	case prepared.goal == nil && options.force:
-		return nil, fmt.Errorf("--force applies only to an update, and %s has no Goal named %s yet", control.ContextName(), prepared.name)
+		return nil, fmt.Errorf("--force applies only to updates, and %s has no Goal named %s yet. Remove --force to create it.", control.ContextName(), prepared.name)
 	case prepared.goal != nil && !prepared.goal.CanDeploy:
 		return nil, proposalRequiredError(prepared.goal, input, nil)
 	case prepared.goal != nil && (options.model != nil || options.thinking != nil) && !prepared.goal.CanChangeSettings:
-		return nil, fmt.Errorf("only workspace admins can change %s's model or thinking", prepared.goal.Name)
+		return nil, fmt.Errorf("Only workspace admins can change the model or thinking level of %s.", prepared.goal.Name)
 	case prepared.goal == nil:
 		if options.newGoalSettings != nil {
 			prepared.runtime, err = options.newGoalSettings()
@@ -110,7 +110,7 @@ func prepareCloudApply(control *cloud.Client, input string, options cloudApplyOp
 			prepared.baselineErr = err
 		} else {
 			if current.Name != "" && prepared.proposed.Name != current.Name {
-				return nil, fmt.Errorf("cannot change Goal %s spec name from %q to %q", goalID, current.Name, prepared.proposed.Name)
+				return nil, fmt.Errorf("SPEC.md names %[3]q, but Goal %[1]s is named %[2]q. To update this Goal, set name: %[2]s in SPEC.md.", goalID, current.Name, prepared.proposed.Name)
 			}
 			prepared.current = &current
 		}
@@ -299,7 +299,7 @@ func applySkillRef(control *cloud.Client, scope string, publication packageSkill
 	case record.Digest != digest:
 		return "", nil
 	case record.Scope != scope || record.Name != name:
-		return "", fmt.Errorf("skill %s resolved to %s", ref, record.Ref)
+		return "", fmt.Errorf("Skill %s resolved to a different skill, %s.", ref, record.Ref)
 	default:
 		return record.Ref, nil
 	}
@@ -319,7 +319,7 @@ func readApplyPackageState(
 ) (applyState, error) {
 	raw, _, ok := spec.ParseFrontmatter(string(markdown))
 	if !ok {
-		return applyState{}, fmt.Errorf("spec has no valid YAML frontmatter")
+		return applyState{}, fmt.Errorf("SPEC.md has no valid YAML frontmatter. Start it with a --- block that sets name and version.")
 	}
 	state := applyState{
 		Ref: pkg.reference.ref, Digest: pkg.digest, Spec: string(markdown), data: pkg.data,
@@ -333,7 +333,7 @@ func readApplyPackageState(
 	if interval, ok := raw["interval"]; ok {
 		duration, err := time.ParseDuration(strings.TrimSpace(fmt.Sprint(interval)))
 		if err != nil || duration < 0 || duration%time.Second != 0 {
-			return applyState{}, fmt.Errorf("invalid interval %q", interval)
+			return applyState{}, fmt.Errorf("Interval %q isn't valid. Use a whole number of seconds, minutes, or hours, such as 30s, 15m, or 1h.", interval)
 		}
 		seconds := int(duration / time.Second)
 		state.IntervalSeconds = &seconds
@@ -762,13 +762,13 @@ func unappliedError(proposal *cloud.Proposal) error {
 	case proposal.ErrorCode == "snapshot_pending":
 		return &snapshotPendingUpdateError{}
 	case proposal.Status == "stale":
-		return fmt.Errorf("%q is stale because %s changed since it was opened\n%s",
+		return fmt.Errorf("Proposal %q is stale because %s changed after it was opened.\n%s",
 			proposal.Title, proposal.GoalName, staleApplyHint(proposal.Goal))
 	}
-	return errors.New(cmp.Or(proposal.Error, fmt.Sprintf("%q is %s", proposal.Title, proposal.Status)))
+	return errors.New(cmp.Or(proposal.Error, fmt.Sprintf("Proposal %q is %s.", proposal.Title, proposal.Status)))
 }
 
 // staleApplyHint says how to start over from a stale proposal's Goal.
 func staleApplyHint(goalID string) string {
-	return fmt.Sprintf("To start over: telos pull %s, then %s", goalID, proposeHint("SPEC.md"))
+	return fmt.Sprintf("To start over, run:\n  telos pull %s\nThen open a new proposal:\n  %s", goalID, proposeHint("SPEC.md"))
 }

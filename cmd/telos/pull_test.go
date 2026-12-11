@@ -142,7 +142,7 @@ func TestPullPackageFallsBackToSkill(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, _, err := pullPackage(client, missing, filepath.Join(t.TempDir(), "missing")); err == nil ||
-		err.Error() != "no package or skill found for @telos/missing:1.0.0" {
+		err.Error() != "No package or skill matches @telos/missing:1.0.0." {
 		t.Fatalf("missing reference error = %v", err)
 	}
 }
@@ -419,8 +419,8 @@ func TestPullWritesAGoalOrProposalIntoItsOwnFolder(t *testing.T) {
 	})
 	t.Chdir(t.TempDir())
 	for _, tt := range []struct{ id, want, folder string }{
-		{"goal_c7d2f0a4e8", "pulled demo into ./demo/\n", "demo"},
-		{"p_3f9a2b7c", "pulled \"Add a weekly digest\" into ./p_3f9a2b7c/\n", "p_3f9a2b7c"},
+		{"goal_c7d2f0a4e8", "Pulled demo into ./demo/.\n", "demo"},
+		{"p_3f9a2b7c", "Pulled \"Add a weekly digest\" into ./p_3f9a2b7c/.\n", "p_3f9a2b7c"},
 	} {
 		out := captureStdout(t, func() { cmdPull([]string{tt.id}) })
 		if out != tt.want {
@@ -458,7 +458,7 @@ func TestPullProposalFetchesSkillsOnlyTheProposalHas(t *testing.T) {
 	})
 	t.Chdir(t.TempDir())
 	out := captureStdout(t, func() { cmdPull([]string{"p_3f9a2b7c"}) })
-	if out != "pulled \"Add a weekly digest\" into ./p_3f9a2b7c/\n" || !fetched {
+	if out != "Pulled \"Add a weekly digest\" into ./p_3f9a2b7c/.\n" || !fetched {
 		t.Fatalf("output = %q, skill fetched from the proposal: %v", out, fetched)
 	}
 	assertFileContains(t, filepath.Join("p_3f9a2b7c", "skills", "notes", "SKILL.md"), "Keep notes short.")

@@ -57,13 +57,13 @@ func sessionCreateRequestForSpec(input string) (sessionapi.SessionCreateRequest,
 		return sessionapi.SessionCreateRequest{SpecMarkdown: &md}, nil
 	}
 	if input == "" {
-		return sessionapi.SessionCreateRequest{}, fmt.Errorf("empty spec")
+		return sessionapi.SessionCreateRequest{}, fmt.Errorf("The spec is empty.")
 	}
 	return sessionapi.SessionCreateRequest{}, specFileNotFound(input)
 }
 
 func specFileNotFound(input string) error {
-	return fmt.Errorf("spec file not found: %s", input)
+	return fmt.Errorf("Can't find spec file %s.", input)
 }
 
 func localSessionExists(sessionID string) bool {

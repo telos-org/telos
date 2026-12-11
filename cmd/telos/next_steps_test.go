@@ -74,7 +74,7 @@ func TestPauseAndResumeSendTheirMessageAndReportTheGoal(t *testing.T) {
 			t.Fatalf("%s: stdout %q, stderr %q, %v", command, out, stderr, err)
 		}
 		for _, message := range []string{" ", strings.Repeat("x", 4001)} {
-			if _, stderr, err := inferenceCLIProcess(t, command, "goal_1", "-m", message); exitCode(err) != 2 || !strings.Contains(stderr, "requires -m MESSAGE of 1 to 4000 characters") {
+			if _, stderr, err := inferenceCLIProcess(t, command, "goal_1", "-m", message); exitCode(err) != 2 || !strings.Contains(stderr, "requires -m MESSAGE, a note of 1 to 4000 characters") {
 				t.Fatalf("%s with message of %d characters: %q, %v", command, len(message), stderr, err)
 			}
 		}
@@ -82,7 +82,7 @@ func TestPauseAndResumeSendTheirMessageAndReportTheGoal(t *testing.T) {
 	if _, stderr, err := inferenceCLIProcess(t, "pause", "goal_2", "-m", "why"); err == nil || !strings.Contains(stderr, "admin privileges required") {
 		t.Fatalf("non-admin pause: %q, %v", stderr, err)
 	}
-	if _, stderr, err := inferenceCLIProcess(t, "pause", "local_20261101_120000_00", "-m", "why"); err == nil || !strings.Contains(stderr, "only for Cloud Goals") {
+	if _, stderr, err := inferenceCLIProcess(t, "pause", "local_20261101_120000_00", "-m", "why"); err == nil || !strings.Contains(stderr, "only with Cloud Goals") {
 		t.Fatalf("local pause: %q, %v", stderr, err)
 	}
 	slices.Sort(calls)
@@ -102,7 +102,7 @@ func TestApplyAndDryRunNameAMissingSpec(t *testing.T) {
 			process.Dir = t.TempDir()
 			process.Env = append(os.Environ(), "TELOS_TEST_INFERENCE_COMMAND=1", "TELOS_SESSION_ID=")
 			out, err := process.CombinedOutput()
-			if err == nil || !strings.Contains(string(out), "error: spec file not found: missing.md\n") {
+			if err == nil || !strings.Contains(string(out), "error: Can't find spec file missing.md.\n") {
 				t.Fatalf("err=%v output=%s", err, out)
 			}
 		})

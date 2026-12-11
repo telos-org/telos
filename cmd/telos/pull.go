@@ -54,7 +54,7 @@ func cmdPull(args []string) {
 	if err != nil {
 		exitWithError(err)
 	}
-	fmt.Printf("pulled %s into %s\n", name, displayDir(path))
+	fmt.Printf("Pulled %s into %s.\n", name, displayDir(path))
 }
 
 func pullRegistryPackage(fs *flag.FlagSet, target, output, contextValue string) {
@@ -128,7 +128,7 @@ func pullPackage(client *cloud.Client, reference packageReference, output string
 	}
 	path, record, err := pullRegistrySkill(client, reference, output)
 	if cloud.IsStatus(err, 404) {
-		return "", "", fmt.Errorf("no package or skill found for %s", reference.ref)
+		return "", "", fmt.Errorf("No package or skill matches %s.", reference.ref)
 	}
 	if err != nil {
 		return "", "", err
@@ -138,7 +138,7 @@ func pullPackage(client *cloud.Client, reference packageReference, output string
 
 func newPullFlagSet() (*flag.FlagSet, *string, *string) {
 	fs := newCommandFlagSet("pull", "telos pull GOAL|PROPOSAL|@context/name:version [flags]")
-	output := fs.String("output", "", "Destination folder")
+	output := fs.String("output", "", "Destination directory")
 	contextValue := cloudContextFlag(fs)
 	return fs, output, contextValue
 }
@@ -169,7 +169,7 @@ func pullRegistrySkill(
 		return "", nil, fmt.Errorf("Registry client is required")
 	}
 	if reference.version == "" {
-		return "", nil, fmt.Errorf("skill pull requires an exact Registry version")
+		return "", nil, fmt.Errorf("Pulling a skill requires an exact Registry version, such as @acme/deploy-checks:1.2.0.")
 	}
 	record, err := client.GetSkillVersion(
 		reference.scope,
@@ -211,7 +211,7 @@ func pullRegistrySkill(
 	}
 	if err := os.Mkdir(destination, 0o755); err != nil {
 		if errors.Is(err, os.ErrExist) {
-			return "", nil, fmt.Errorf("%s already exists", destination)
+			return "", nil, fmt.Errorf("%s already exists. Choose another directory with --output.", destination)
 		}
 		return "", nil, err
 	}
@@ -383,7 +383,7 @@ func proposalSkillFetcher(control *cloud.Client, id string) spec.ApplyPackageSki
 
 func extractPackageDirectory(data []byte, destination string) error {
 	if _, err := os.Lstat(destination); err == nil {
-		return fmt.Errorf("%s already exists", destination)
+		return fmt.Errorf("%s already exists. Choose another directory with --output.", destination)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -405,18 +405,18 @@ func extractPackageDirectory(data []byte, destination string) error {
 func parsePackageReference(raw string) (packageReference, error) {
 	value := strings.TrimSpace(raw)
 	if !strings.HasPrefix(value, "@") {
-		return packageReference{}, fmt.Errorf("package must be an exact @context/name:version reference")
+		return packageReference{}, fmt.Errorf("Use an exact package reference, such as @acme/web:1.2.0.")
 	}
 	scope, rest, ok := strings.Cut(strings.TrimPrefix(value, "@"), "/")
 	if !ok {
-		return packageReference{}, fmt.Errorf("invalid package reference %q", value)
+		return packageReference{}, fmt.Errorf("Package reference %q isn't valid. Use @CONTEXT/NAME:VERSION, such as @acme/web:1.2.0.", value)
 	}
 	name, version, ok := strings.Cut(rest, ":")
 	if !ok || strings.Contains(version, ":") ||
 		!packageRefSegmentRE.MatchString(scope) ||
 		!packageRefSegmentRE.MatchString(name) ||
 		!packageSemverRE.MatchString(version) {
-		return packageReference{}, fmt.Errorf("invalid package reference %q", value)
+		return packageReference{}, fmt.Errorf("Package reference %q isn't valid. Use @CONTEXT/NAME:VERSION, such as @acme/web:1.2.0.", value)
 	}
 	return packageReference{
 		scope:   scope,

@@ -131,19 +131,19 @@ func TestApplyRefusesBeforeUploadingTheSpec(t *testing.T) {
 			"force on a new Goal",
 			`{"deployments":[]}`,
 			[]string{"apply", "SPEC.md", "-m", "Test", "--force"},
-			"error: --force applies only to an update, and personal has no Goal named example yet\n",
+			"error: --force applies only to updates, and personal has no Goal named example yet. Remove --force to create it.\n",
 		},
 		{
 			"no message",
 			`{"deployments":[]}`,
 			[]string{"apply", "SPEC.md"},
-			"error: -m \"MSG\" is required to describe the revision\n",
+			"error: -m \"MESSAGE\" is required to describe the revision.\n",
 		},
 		{
 			"settings from a member",
 			`{"deployments":[{"id":"goal_c7d2f0a4e8","name":"example","state":"running","can_deploy":true,"can_change_settings":false}]}`,
 			[]string{"apply", "SPEC.md", "-m", "Test", "--thinking", "low"},
-			"error: only workspace admins can change example's model or thinking\n",
+			"error: Only workspace admins can change the model or thinking level of example.\n",
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

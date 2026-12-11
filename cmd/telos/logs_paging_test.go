@@ -90,7 +90,7 @@ func TestCloudHumanLogsKeepSnapshotWhenOlderHistoryIsUnavailable(t *testing.T) {
 	}{
 		{"unreachable", logPage(`{"event":"deployment.status","seq":1,"message":"partial"}`, "null"), "runtime could not be reached"},
 		{"session changed", logPage(`{"event":"agent_progress","event_seq":1,"data":{"audience":"user","kind":"progress_update","text":"New session."}}`, `"runtime_2"`), "Goal restarted"},
-		{"server ignored cursor", initial, "older activity page"},
+		{"server ignored cursor", initial, "didn't return the earlier activity"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			client, calls := logPagingServer(t, []string{initial, test.next}, []string{"tail=2", "before_cp=901&before_rt=10&tail=1000"})

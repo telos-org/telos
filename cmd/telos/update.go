@@ -45,10 +45,10 @@ func cmdUpdate(args []string) {
 		Timeout: 2 * time.Minute,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if req.URL.Scheme != "https" {
-				return fmt.Errorf("refusing release redirect to non-HTTPS URL")
+				return fmt.Errorf("Refused a release redirect to a non-HTTPS URL.")
 			}
 			if len(via) >= 10 {
-				return fmt.Errorf("too many release redirects")
+				return fmt.Errorf("The release download redirected too many times.")
 			}
 			return nil
 		},
@@ -62,15 +62,15 @@ func cmdUpdate(args []string) {
 		os.Exit(1)
 	}
 	if len(result.Components) == 0 {
-		fmt.Printf("Telos installation is already up to date (%s)\n", result.Version)
+		fmt.Printf("Telos is already up to date (%s).\n", result.Version)
 		return
 	}
-	fmt.Printf("updated Telos installation to %s (%s)\n", result.Version, strings.Join(result.Components, ", "))
+	fmt.Printf("Updated Telos to %s (%s).\n", result.Version, strings.Join(result.Components, ", "))
 }
 
 func updateCLI(executable, current, requested, baseURL string, client *http.Client) (installationUpdate, error) {
 	if current == "dev" || strings.HasPrefix(current, "v0.0.0-dev.") {
-		return installationUpdate{}, fmt.Errorf("Rebuild development builds from source. Install a released CLI to use telos update.")
+		return installationUpdate{}, fmt.Errorf("Development builds can't update themselves. Rebuild from source, or install a released CLI to use `telos update`.")
 	}
 	version := requested
 	if version == "" {
@@ -130,7 +130,7 @@ func cliUpdateTarget(executable string) (string, error) {
 		{"/opt/local/", "port upgrade telos"},
 	} {
 		if strings.Contains(filepath.ToSlash(target), managed.path) {
-			return "", fmt.Errorf("Your package manager installed the CLI. Update it with %s", managed.command)
+			return "", fmt.Errorf("Your package manager installed the CLI. Update it with `%s`.", managed.command)
 		}
 	}
 	info, err := os.Stat(target)
@@ -138,14 +138,14 @@ func cliUpdateTarget(executable string) (string, error) {
 		return "", err
 	}
 	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("CLI executable is not a regular file: %s", target)
+		return "", fmt.Errorf("The CLI executable %s isn't a regular file.", target)
 	}
 	return target, nil
 }
 
 func cliReleaseArtifact(manifest cliReleaseManifest, goos, goarch string) (string, error) {
 	if (goos != "darwin" && goos != "linux") || (goarch != "amd64" && goarch != "arm64") {
-		return "", fmt.Errorf("CLI updates are unsupported on %s/%s", goos, goarch)
+		return "", fmt.Errorf("`telos update` doesn't support %s/%s.", goos, goarch)
 	}
 	for _, platform := range manifest.Platforms {
 		if platform.OS == goos && platform.Arch == goarch {
@@ -155,7 +155,7 @@ func cliReleaseArtifact(manifest cliReleaseManifest, goos, goarch string) (strin
 			return platform.Telos, nil
 		}
 	}
-	return "", fmt.Errorf("release %s has no CLI for %s/%s", manifest.Version, goos, goarch)
+	return "", fmt.Errorf("Release %s has no CLI for %s/%s.", manifest.Version, goos, goarch)
 }
 
 func cliReleaseChecksum(sums, artifact string) ([]byte, error) {

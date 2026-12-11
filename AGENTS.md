@@ -6,6 +6,30 @@ Follow [Google's developer documentation style guide](https://developers.google.
 for documentation, CLI help, and error messages. This guidance applies to prose,
 not code style.
 
+### CLI messages
+
+- `error:` and `warning:` are lowercase labels. The text after them is complete
+  sentences in sentence case, each ending with a period: what went wrong, then
+  how to fix it. Name the invalid value and the limit.
+- Help headings are sentence case (`Usage:`, `Flags:`). Flag and command
+  descriptions are phrases without a final period; show defaults as
+  `(default X)`. Write "for example", not "e.g.".
+- Placeholders are uppercase and match the synopses: `GOAL`, `MESSAGE`,
+  `NAME/MODEL_ID`. Each value-taking flag names its placeholder in
+  `flagPlaceholders`.
+- Put a command the user should run in backticks: `telos login`. A command
+  filled in with the user's own IDs or paths goes on its own indented line
+  after "run:", ready to copy. Flags, environment variables, and placeholders
+  take no backticks.
+- Never put a period after a URL. End with a colon and the URL, or put the URL
+  on its own indented line.
+- Results and empty states are sentences: `Logged out.`, `No Goals.`
+- Use contractions, "log in" (never "sign in"), and "Goal" for Telos Goals.
+  Conflicting flags read "Use --json or --raw, not both."
+- SPEC.md diagnostics keep the compiler form `path: lowercase message`.
+- Wrapped errors keep Go's lowercase `context: %w` prefixes, and internal
+  invariant errors stay lowercase. These rules cover what a user reads first.
+
 ## Do not edit the CLI guide
 
 `skills/telos-cli/` is the Telos CLI guide, rendered at `usetelos.ai/docs`. It

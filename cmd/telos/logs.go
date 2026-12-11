@@ -37,19 +37,19 @@ func cmdLogs(args []string) {
 
 	requireArgCount(fs, 1, "one GOAL")
 	if enabledFlagCount(*jsonOutput, *raw) > 1 {
-		fmt.Fprintln(os.Stderr, "error: --json and --raw are mutually exclusive")
+		fmt.Fprintln(os.Stderr, "error: Use --json or --raw, not both.")
 		os.Exit(2)
 	}
 	if *all && flagNameSet(fs, "tail") {
-		fmt.Fprintln(os.Stderr, "error: --all and --tail are mutually exclusive")
+		fmt.Fprintln(os.Stderr, "error: Use --all or --tail, not both.")
 		os.Exit(2)
 	}
 	if *raw && (*all || flagNameSet(fs, "tail") || *follow) {
-		fmt.Fprintln(os.Stderr, "error: --raw cannot be combined with --all, --tail, or --follow")
+		fmt.Fprintln(os.Stderr, "error: --raw can't be used with --all, --tail, or --follow.")
 		os.Exit(2)
 	}
 	if *tail < 1 && !*all {
-		fmt.Fprintln(os.Stderr, "error: --tail must be greater than zero")
+		fmt.Fprintln(os.Stderr, "error: --tail must be greater than 0.")
 		os.Exit(2)
 	}
 	sessionID := fs.Arg(0)
@@ -180,7 +180,7 @@ func printCloudSessionLogs(
 				os.Exit(1)
 			}
 			options.Active = false
-			fmt.Fprintf(os.Stderr, "Some progress updates could not be loaded: %v\n", err)
+			fmt.Fprintf(os.Stderr, "warning: Some progress updates couldn't be loaded: %v\n", err)
 		}
 	}
 	if jsonOutput {
@@ -220,7 +220,7 @@ func expandCloudLogs(control *cloud.Client, sessionID string, initial *cloud.Ses
 			return combined, errors.New("The runtime could not be reached. Earlier activity may still be available.")
 		}
 		if cloudLogSessionChanged(initial, page) {
-			return combined, errors.New("The Goal restarted while loading earlier activity. Run telos logs again to see its new activity.")
+			return combined, errors.New("The Goal restarted while earlier activity was loading. Run `telos logs` again to see its new activity.")
 		}
 		if fullHistory {
 			return page.Events, nil
@@ -233,7 +233,7 @@ func expandCloudLogs(control *cloud.Client, sessionID string, initial *cloud.Ses
 			advanced := runtime != nil && (beforeRuntime == nil || *runtime < *beforeRuntime) ||
 				controlPlane != nil && (beforeControl == nil || *controlPlane < *beforeControl)
 			if page.Cursors != nil && keys != nil && !advanced {
-				return combined, errors.New("the server did not return an older activity page")
+				return combined, errors.New("The server didn't return the earlier activity.")
 			}
 		}
 		if page == initial || page.Cursors != nil && keys != nil {
@@ -367,7 +367,7 @@ func enabledFlagCount(values ...bool) int {
 func printRawJSONLogEvents(out io.Writer, events []json.RawMessage) error {
 	for _, event := range events {
 		if !json.Valid(event) {
-			return errors.New("raw log event is invalid JSON")
+			return errors.New("A raw log event isn't valid JSON.")
 		}
 		if _, err := out.Write(event); err != nil {
 			return err
@@ -408,7 +408,7 @@ func printLogs(out io.Writer, transcript string, raw bool) {
 	}
 	blocks := logBlocks(transcript)
 	if len(blocks) == 0 {
-		fmt.Fprintln(out, "no log entries")
+		fmt.Fprintln(out, "No log entries.")
 		return
 	}
 	printLogBlocks(out, blocks, 0)

@@ -80,15 +80,15 @@ func LoadEnvironmentWithBase(specPath string, baseDir string) (*EnvironmentSpec,
 		return nil, err
 	}
 	if filepath.Ext(absPath) != ".md" {
-		return nil, fmt.Errorf("%s: only markdown specs with frontmatter are supported", absPath)
+		return nil, fmt.Errorf("%s: specs must be Markdown files that start with YAML frontmatter", absPath)
 	}
 	data, err := os.ReadFile(absPath)
 	if err != nil {
-		return nil, fmt.Errorf("spec file not found: %s", absPath)
+		return nil, fmt.Errorf("Can't find spec file %s.", absPath)
 	}
 	raw, body, ok := ParseFrontmatter(string(data))
 	if !ok {
-		return nil, fmt.Errorf("%s has no valid YAML frontmatter", absPath)
+		return nil, fmt.Errorf("%s: start the file with YAML frontmatter between --- lines", absPath)
 	}
 	if strings.TrimSpace(baseDir) == "" {
 		baseDir = filepath.Dir(absPath)
@@ -105,27 +105,27 @@ func LoadEnvironmentWithBase(specPath string, baseDir string) (*EnvironmentSpec,
 func parseEnvFields(raw map[string]interface{}, path, baseDir, body string) (*EnvironmentSpec, error) {
 	version := strings.TrimSpace(requireStr(raw, "version", path))
 	if version == "" {
-		return nil, fmt.Errorf("%s: missing required field 'version'", path)
+		return nil, fmt.Errorf("%s: set version in the frontmatter, such as version: 0.1.0", path)
 	}
 	if !IsSemver(version) {
-		return nil, fmt.Errorf("%s: version must be semver like 0.1.0", path)
+		return nil, fmt.Errorf("%s: version must be a semantic version, such as 0.1.0", path)
 	}
 	if strings.TrimSpace(requireStr(raw, "package_version", path)) != "" {
-		return nil, fmt.Errorf("%s: Use version in place of package_version.", path)
+		return nil, fmt.Errorf("%s: package_version is no longer supported; rename it to version", path)
 	}
 	if _, ok := raw["extends"]; ok {
-		return nil, fmt.Errorf("%s: extends is no longer supported", path)
+		return nil, fmt.Errorf("%s: extends is no longer supported; remove it", path)
 	}
 	name := requireStr(raw, "name", path)
 	if name == "" {
-		return nil, fmt.Errorf("%s: missing required field 'name'", path)
+		return nil, fmt.Errorf("%s: set name in the frontmatter, such as name: status-page", path)
 	}
 	if !dnsRE.MatchString(name) {
-		return nil, fmt.Errorf("invalid name '%s': must be lowercase DNS-compatible", name)
+		return nil, fmt.Errorf("%s: name %q must start with a lowercase letter and use only lowercase letters, digits, and hyphens (63 characters at most)", path, name)
 	}
 	specBody := strings.TrimSpace(body)
 	if specBody == "" {
-		return nil, fmt.Errorf("%s: spec body is empty", path)
+		return nil, fmt.Errorf("%s: add the spec's instructions below the frontmatter", path)
 	}
 
 	env := &EnvironmentSpec{
@@ -168,7 +168,7 @@ func parseSkillRefs(baseDir string, v interface{}) (paths []string, required []s
 			items = append(items, fmt.Sprint(item))
 		}
 	default:
-		return nil, nil, nil, fmt.Errorf("'skills' must be a path or a list of paths")
+		return nil, nil, nil, fmt.Errorf("skills must be a path or a list of paths")
 	}
 
 	sourceRefs = map[string]string{}
@@ -179,7 +179,7 @@ func parseSkillRefs(baseDir string, v interface{}) (paths []string, required []s
 			raw = strings.TrimSpace(strings.TrimSuffix(raw, "*"))
 		}
 		if raw == "" {
-			return nil, nil, nil, fmt.Errorf("'skills' contains an empty skill reference")
+			return nil, nil, nil, fmt.Errorf("skills contains an empty entry")
 		}
 		resolved, err := resolveSkillPath(baseDir, raw)
 		if err != nil {
@@ -232,7 +232,7 @@ func resolveSkillPath(baseDir, raw string) (string, error) {
 		} else if ok {
 			return path, nil
 		}
-		return "", fmt.Errorf("'skills' registry ref %q cannot resolve to local skills outside the Telos platform catalogue or a packaged Telos lockfile", raw)
+		return "", fmt.Errorf("skills registry ref %q can't resolve to local skills outside the Telos platform catalogue or a packaged Telos lockfile", raw)
 	}
 	for _, candidate := range skillPathCandidates(raw) {
 		local := candidate
@@ -267,7 +267,7 @@ func resolveSkillPath(baseDir, raw string) (string, error) {
 			}
 		}
 	}
-	return "", fmt.Errorf("'skills' references unknown skill or path '%s'", raw)
+	return "", fmt.Errorf("skills references %q, which isn't a known skill or an existing path", raw)
 }
 
 func resolvePlatformCatalogueSkill(raw string) (string, bool, error) {
@@ -374,12 +374,12 @@ func requireStr(raw map[string]interface{}, key, ctx string) string {
 func parseDuration(raw, ctx string) (int, error) {
 	m := durationRE.FindStringSubmatch(raw)
 	if m == nil {
-		return 0, fmt.Errorf("%s: invalid 'interval' value '%s'", ctx, raw)
+		return 0, fmt.Errorf("%s: interval %q isn't valid; use a whole number of seconds, minutes, or hours, such as 30s, 15m, or 1h", ctx, raw)
 	}
 	val := 0
 	fmt.Sscanf(m[1], "%d", &val)
 	if val <= 0 {
-		return 0, fmt.Errorf("%s: 'interval' must be positive", ctx)
+		return 0, fmt.Errorf("%s: interval must be greater than 0", ctx)
 	}
 	return val * durationUnits[m[2]], nil
 }
