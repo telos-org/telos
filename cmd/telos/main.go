@@ -67,7 +67,7 @@ func main() {
 	case "config":
 		cmdConfig(os.Args[2:])
 	default:
-		fmt.Fprintf(os.Stderr, "unknown command: %s\n", os.Args[1])
+		fmt.Fprintf(os.Stderr, "error: Unknown command %q.\n\n", os.Args[1])
 		usage(os.Stderr)
 		os.Exit(1)
 	}
@@ -78,10 +78,10 @@ func isHelpArg(arg string) bool {
 }
 
 func usage(out io.Writer) {
-	fmt.Fprintln(out, "usage: telos <command> [args]")
+	fmt.Fprintln(out, "Usage: telos COMMAND [ARGS]")
 	fmt.Fprintln(out, "")
-	fmt.Fprintln(out, "core commands:")
-	fmt.Fprintln(out, "  login              Log in to Telos Cloud via the browser")
+	fmt.Fprintln(out, "Core commands:")
+	fmt.Fprintln(out, "  login              Log in to Telos Cloud in your browser")
 	fmt.Fprintln(out, "  apply INPUT        Apply a spec, package, or proposal")
 	fmt.Fprintln(out, "  propose SPEC.md    Open or update a proposal")
 	fmt.Fprintln(out, "  review PROPOSAL    Approve or block a proposal")
@@ -94,7 +94,7 @@ func usage(out io.Writer) {
 	fmt.Fprintln(out, "  resume GOAL        Restart a paused or blocked Goal's agents")
 	fmt.Fprintln(out, "  exec GOAL -- CMD   Run a command in a paused Goal's workspace")
 	fmt.Fprintln(out, "")
-	fmt.Fprintln(out, "other commands:")
+	fmt.Fprintln(out, "Other commands:")
 	_, hostedSession := rootSessionContext()
 	if _, err := sessionworker.ResolveTelosd(); hostedSession || err == nil {
 		fmt.Fprintln(out, "  run SPEC.md        Run a spec as a bounded task")
@@ -104,11 +104,11 @@ func usage(out io.Writer) {
 	fmt.Fprintln(out, "  logout             Log out and revoke this device's token")
 	fmt.Fprintln(out, "  config             Show or update CLI configuration")
 	fmt.Fprintln(out, "  version            Show version")
-	fmt.Fprintln(out, "  update [VERSION]   Update installed Telos components to one release")
+	fmt.Fprintln(out, "  update [VERSION]   Update the installed Telos components")
 	fmt.Fprintln(out, "")
-	fmt.Fprintln(out, "global flags:")
+	fmt.Fprintln(out, "Global flags:")
 	fmt.Fprintln(out, "  -h, --help         Show help")
 	fmt.Fprintln(out, "  --version          Show version")
 	fmt.Fprintln(out, "")
-	fmt.Fprintln(out, "Use `telos <command> --help` for command-specific flags.")
+	fmt.Fprintln(out, "Run `telos COMMAND --help` to see a command's flags.")
 }

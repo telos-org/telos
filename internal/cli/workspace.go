@@ -84,7 +84,7 @@ func workspaceScope(requested string) (string, string, error) {
 		return "", "", fmt.Errorf("read workspace path: %w", err)
 	}
 	if !info.IsDir() {
-		return "", "", fmt.Errorf("workspace path must be a directory: %s", source)
+		return "", "", fmt.Errorf("Workspace path %s isn't a directory.", source)
 	}
 	if root, ok := gitTopLevel(source); ok {
 		source = root
@@ -280,12 +280,12 @@ func cloneGitWorkspace(source string, dest string) (*sessionapi.Workspace, error
 	if ok, err := pathExists(filepath.Join(source, ".gitmodules")); err != nil {
 		return nil, fmt.Errorf("inspect workspace submodules: %w", err)
 	} else if ok {
-		return nil, fmt.Errorf("Local isolated workspaces do not support this workspace's git submodules yet.")
+		return nil, fmt.Errorf("Local runs don't support git submodules yet, and this workspace uses them.")
 	}
 	if usesLFS, err := workspaceUsesLFS(source); err != nil {
 		return nil, err
 	} else if usesLFS {
-		return nil, fmt.Errorf("Local isolated workspaces do not support this workspace's git-lfs files yet.")
+		return nil, fmt.Errorf("Local runs don't support Git LFS yet, and this workspace uses it.")
 	}
 
 	base, err := gitOutput(source, "rev-parse", "HEAD")

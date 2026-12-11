@@ -20,7 +20,7 @@ func resolveCloudInference(client *cloud.Client, model string) (*cloud.Inference
 		return &cloud.InferenceSelection{Source: "managed", Tier: strings.TrimPrefix(model, "telos/")}, nil
 	}
 	if !strings.Contains(model, "/") {
-		return nil, fmt.Errorf("--model must be telos/default, telos/max, or <name>/<model-id> for a saved API key or subscription")
+		return nil, fmt.Errorf("--model takes telos/default, telos/max, or NAME/MODEL_ID for a saved API key or subscription.")
 	}
 	connections, err := client.ListInferenceConnections()
 	if err != nil {
@@ -31,7 +31,7 @@ func resolveCloudInference(client *cloud.Client, model string) (*cloud.Inference
 		return nil, err
 	}
 	if connection.Source == "subscription" && connection.Status != "connected" {
-		return nil, fmt.Errorf("Subscription %q is %s. Reconnect it at %s", connection.Name, connection.Status, inferenceSettingsURL)
+		return nil, fmt.Errorf("Subscription %q is %s. Reconnect it in your inference settings:\n  %s", connection.Name, connection.Status, inferenceSettingsURL)
 	}
 	return &cloud.InferenceSelection{Source: connection.Source, ConnectionID: connection.ID, Model: modelID}, nil
 }
@@ -47,12 +47,12 @@ func selectInferenceConnection(connections []cloud.InferenceConnection, model st
 		return cloud.InferenceConnection{}, "", fmt.Errorf("No saved API key or subscription matches --model %q. Run `telos config` to list them.", model)
 	}
 	if len(matches) > 1 {
-		return cloud.InferenceConnection{}, "", fmt.Errorf("--model %q matches multiple saved API keys or subscriptions. Give each a unique name at %s", model, inferenceSettingsURL)
+		return cloud.InferenceConnection{}, "", fmt.Errorf("--model %q matches more than one saved API key or subscription. Give each one a unique name in your inference settings:\n  %s", model, inferenceSettingsURL)
 	}
 	connection := matches[0]
 	modelID := strings.TrimPrefix(model, connection.Name+"/")
 	if strings.TrimSpace(modelID) == "" {
-		return cloud.InferenceConnection{}, "", fmt.Errorf("A model ID is required. Choose one at %s", inferenceSettingsURL)
+		return cloud.InferenceConnection{}, "", fmt.Errorf("--model needs a model ID after the name, as in NAME/MODEL_ID. Find model IDs in your inference settings:\n  %s", inferenceSettingsURL)
 	}
 	return connection, modelID, nil
 }
@@ -74,10 +74,10 @@ var thinkingSyntax = regexp.MustCompile(`^[a-z]{1,32}$`)
 
 func validateApplyInferenceFlags(fs *flag.FlagSet, model, thinking string) error {
 	if flagNameSet(fs, "model") && strings.TrimSpace(model) == "" {
-		return fmt.Errorf("--model requires a non-empty model")
+		return fmt.Errorf("--model can't be empty.")
 	}
 	if flagNameSet(fs, "thinking") && !thinkingSyntax.MatchString(strings.TrimSpace(thinking)) {
-		return fmt.Errorf("--thinking requires a model-supported level using 1 to 32 lowercase letters")
+		return fmt.Errorf("--thinking takes a level the model supports, written as 1 to 32 lowercase letters.")
 	}
 	return nil
 }

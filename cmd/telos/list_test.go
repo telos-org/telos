@@ -406,7 +406,7 @@ func TestPrintCloudSessionDeleteReceiptUsesSessionSummary(t *testing.T) {
 	printCloudSessionDeleteReceipt(&out, session)
 	text := out.String()
 	for _, want := range []string{
-		"deleted auth",
+		"Deleted auth.",
 		"Status    deleted",
 		"Goal      sess_123",
 	} {
@@ -436,7 +436,7 @@ func TestPrintCloudSessionDeleteReceiptShowsAsyncDeletion(t *testing.T) {
 	printCloudSessionDeleteReceipt(&out, session)
 	text := out.String()
 	for _, want := range []string{
-		"delete requested for auth",
+		"Requested deletion of auth.",
 		"Status    deleting",
 		"Goal      sess_123",
 	} {
@@ -496,7 +496,7 @@ func TestCmdDeleteDeletesCloudSession(t *testing.T) {
 		t.Fatal("expected cloud session delete request")
 	}
 	for _, want := range []string{
-		"deleted auth",
+		"Deleted auth.",
 		"Status    deleted",
 		"Goal      sess_123",
 	} {
@@ -891,7 +891,7 @@ func TestPrintLocalSessionDeleteReceiptUsesSessionSummary(t *testing.T) {
 	printLocalSessionDeleteReceipt(&out, session)
 	text := out.String()
 	for _, want := range []string{
-		"deleted gitea (history preserved)",
+		"Deleted gitea. Its history is preserved.",
 		"Status    stopped",
 		"Goal      sess_123",
 		"Cost      $1.1907",
@@ -918,7 +918,7 @@ func TestPrintLocalSessionDeleteReceiptUsesSessionIDForUnnamedSession(t *testing
 	printLocalSessionDeleteReceipt(&out, session)
 	text := out.String()
 	for _, want := range []string{
-		"deleted sess_123 (history preserved)",
+		"Deleted sess_123. Its history is preserved.",
 		"Status    stopped",
 		"Goal      sess_123",
 	} {
@@ -944,7 +944,7 @@ func TestCmdListTellsASignedOutUserToLogIn(t *testing.T) {
 	out := captureStdout(t, func() {
 		cmdList(nil)
 	})
-	if out != "Not signed in. Run `telos login` to see your Goals.\n" {
+	if out != "You're not logged in. Run `telos login` to see your Goals.\n" {
 		t.Fatalf("signed-out list = %q", out)
 	}
 }
@@ -978,7 +978,7 @@ func TestListReportsLocalStorageErrors(t *testing.T) {
 					}
 					out, stderr, err := inferenceCLIProcess(t, args...)
 					if kind == "file" {
-						if err == nil || out != "" || !strings.Contains(stderr, "error: list local Goals:") || !strings.Contains(stderr, path) {
+						if err == nil || out != "" || !strings.Contains(stderr, "error: Couldn't list local Goals:") || !strings.Contains(stderr, path) {
 							t.Fatalf("%v: stdout=%q stderr=%q error=%v", args, out, stderr, err)
 						}
 					} else if err != nil || stderr != "" || (jsonOutput && !strings.Contains(out, `"goals": []`)) {
@@ -1083,10 +1083,10 @@ func TestListRefusesFiltersItDoesNotTake(t *testing.T) {
 	}{
 		{[]string{"comments", "--filter", "on=p_3f9a2b7c"}, "error: comments can't be filtered by \"on\". Use goal, proposal, status, author.\n"},
 		{[]string{"goals", "--filter", "author=me"}, "error: goals can't be filtered by \"author\". Use status.\n"},
-		{[]string{"comments", "--filter", "status=open"}, "error: telos list comments requires --filter goal=GOAL or --filter proposal=PROPOSAL\n"},
-		{[]string{"proposals", "--wide"}, "error: --wide, --local, and --cloud apply only to Goals\n"},
+		{[]string{"comments", "--filter", "status=open"}, "error: telos list comments requires --filter goal=GOAL or --filter proposal=PROPOSAL.\n"},
+		{[]string{"proposals", "--wide"}, "error: --wide, --local, and --cloud apply only to Goals.\n"},
 		{[]string{"changes"}, "error: Unknown listing \"changes\". Use goals, proposals, or comments.\n"},
-		{[]string{"proposals", "--filter", "goal=g_a,goal=g_b"}, "error: --filter takes goal once\n"},
+		{[]string{"proposals", "--filter", "goal=g_a,goal=g_b"}, "error: --filter takes goal only once.\n"},
 	} {
 		_, stderr, err := inferenceCLIProcess(t, append([]string{"list"}, tt.args...)...)
 		if err == nil || stderr != tt.want {

@@ -38,7 +38,7 @@ func updateInstallation(target, artifact string, manifest cliReleaseManifest, ba
 	installDir := filepath.Dir(target)
 	lock, err := os.OpenFile(filepath.Join(installDir, ".telos-install.lock"), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
-		return result, fmt.Errorf("cannot lock installation (check directory permissions): %w", err)
+		return result, fmt.Errorf("Couldn't lock the installation. Check the directory permissions: %w", err)
 	}
 	defer lock.Close()
 	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
@@ -176,7 +176,7 @@ func stageReleaseBinary(component, target, artifact, baseURL, sums string, clien
 	}
 	stage, err := os.CreateTemp(filepath.Dir(target), ".telos-update-*")
 	if err != nil {
-		return nil, fmt.Errorf("cannot stage %s update (check directory permissions): %w", component, err)
+		return nil, fmt.Errorf("Couldn't stage the %s update. Check the directory permissions: %w", component, err)
 	}
 	replacement := &releaseReplacement{component: component, target: target, stage: stage.Name()}
 	defer stage.Close()
@@ -245,7 +245,7 @@ func stageReleaseSkill(target, artifact, baseURL, sums string, client *http.Clie
 	}
 	stage, err := os.MkdirTemp(filepath.Dir(target), ".telos-update-*")
 	if err != nil {
-		return nil, fmt.Errorf("cannot stage skill update (check directory permissions): %w", err)
+		return nil, fmt.Errorf("Couldn't stage the skill update. Check the directory permissions: %w", err)
 	}
 	replacement := &releaseReplacement{component: "telos-cli skill", target: target, stage: stage, directory: true}
 	if err := os.Chmod(stage, 0o755); err != nil {

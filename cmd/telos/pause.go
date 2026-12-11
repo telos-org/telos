@@ -46,12 +46,12 @@ func cmdHold(
 		os.Exit(2)
 	}
 	if isLocalApplyID(goalID) {
-		fmt.Fprintf(os.Stderr, "error: %s works only for Cloud Goals\n", name)
+		fmt.Fprintf(os.Stderr, "error: telos %s works only with Cloud Goals.\n", name)
 		os.Exit(2)
 	}
 	text := strings.TrimSpace(*message)
 	if text == "" || utf8.RuneCountInString(text) > holdMessageMaxChars {
-		fmt.Fprintf(os.Stderr, "error: %s requires -m MESSAGE of 1 to %d characters for the Goal's agents\n", name, holdMessageMaxChars)
+		fmt.Fprintf(os.Stderr, "error: telos %s requires -m MESSAGE, a note of 1 to %d characters for the Goal's agents.\n", name, holdMessageMaxChars)
 		os.Exit(2)
 	}
 	control, err := cloud.ControlClientForContext(contextOverride)

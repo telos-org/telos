@@ -22,30 +22,30 @@ func TestCommentAnchorsToALineOrFieldItQuotes(t *testing.T) {
 			name:   "proposal line",
 			args:   []string{"p_3f9a2b7c", "--file", "SPEC.md", "--line", "10"},
 			anchor: map[string]any{"path": "SPEC.md", "quote": added, "prefix": lastRunes(strings.TrimSuffix(testProposedSpec, added+"\n"), 64), "suffix": "\n", "side": "new"},
-			want:   "commented on SPEC.md line 10 (c_4d7a1f0e)\n",
+			want:   "Commented on SPEC.md line 10 (c_4d7a1f0e).\n",
 		},
 		{
 			name:   "removed line",
 			args:   []string{"p_3f9a2b7c", "--line", "7", "--old"},
 			anchor: map[string]any{"path": "SPEC.md", "quote": "Keep a reading list.", "prefix": "---\nname: reading-list\nversion: 0.1.0\ninterval: 6h\n---\n# Goal\n", "suffix": "\n# Acceptance\n- Books remain available when the application rest", "side": "old"},
-			want:   "commented on SPEC.md line 7 (old) (c_4d7a1f0e)\n",
+			want:   "Commented on SPEC.md line 7 (old) (c_4d7a1f0e).\n",
 		},
 		{
 			name:   "proposal field",
 			args:   []string{"p_3f9a2b7c", "--field", "interval"},
 			anchor: map[string]any{"path": "SPEC.md", "field": "interval"},
-			want:   "commented on SPEC.md interval (c_4d7a1f0e)\n",
+			want:   "Commented on SPEC.md interval (c_4d7a1f0e).\n",
 		},
 		{
 			name: "whole proposal",
 			args: []string{"p_3f9a2b7c"},
-			want: "commented on p_3f9a2b7c (c_4d7a1f0e)\n",
+			want: "Commented on p_3f9a2b7c (c_4d7a1f0e).\n",
 		},
 		{
 			name:   "Goal line",
 			args:   []string{"goal_c7d2f0a4e8", "--line", "9"},
 			anchor: map[string]any{"path": "SPEC.md", "quote": "Serve a demo.", "prefix": "---\nname: demo\nversion: 1.2.3\nplatform: cloud\n---\n\n# Goal\n\n", "suffix": "\n", "side": "new"},
-			want:   "commented on SPEC.md line 9 (c_4d7a1f0e)\n",
+			want:   "Commented on SPEC.md line 9 (c_4d7a1f0e).\n",
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -128,11 +128,11 @@ func TestCommentRefusesMisuseBeforeCallingCloud(t *testing.T) {
 		want string
 	}{
 		{[]string{"goal_c7d2f0a4e8", "-m", "Hi"}, "error: To comment on a Goal, use --file and --line, or --field. Only proposals support comments on the whole proposal.\n"},
-		{[]string{"goal_c7d2f0a4e8", "-m", "Hi", "--line", "3", "--old"}, "error: --old applies only to a proposal\n"},
-		{[]string{"p_3f9a2b7c", "-m", "Hi", "--line", "3", "--field", "interval"}, "error: use --file and --line, or --field, not both\n"},
-		{[]string{"p_3f9a2b7c", "--line", "3"}, "error: -m TEXT is required\n"},
-		{[]string{"c_4d7a1f0e", "reply"}, "error: reply requires -m TEXT\n"},
-		{[]string{"c_4d7a1f0e", "resolve", "-m", "Hi"}, "error: resolve doesn't take -m\n"},
+		{[]string{"goal_c7d2f0a4e8", "-m", "Hi", "--line", "3", "--old"}, "error: --old applies only to a proposal.\n"},
+		{[]string{"p_3f9a2b7c", "-m", "Hi", "--line", "3", "--field", "interval"}, "error: Use --file and --line, or --field, not both.\n"},
+		{[]string{"p_3f9a2b7c", "--line", "3"}, "error: -m TEXT is required.\n"},
+		{[]string{"c_4d7a1f0e", "reply"}, "error: reply requires -m TEXT.\n"},
+		{[]string{"c_4d7a1f0e", "resolve", "-m", "Hi"}, "error: resolve doesn't take -m.\n"},
 		{[]string{"c_4d7a1f0e", "approve"}, "error: Unknown action \"approve\". Use reply, edit, resolve, reopen, or delete.\n"},
 	} {
 		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
@@ -192,7 +192,7 @@ func TestCommentOnAFileTheProposalLeavesUnchangedReadsItsBundle(t *testing.T) {
 		cmdComment([]string{"p_3f9a2b7c", "-m", "Hi", "--file", "skills/notes/SKILL.md", "--line", "5"})
 	})
 	quote, _ := anchor.(map[string]any)["quote"].(string)
-	if out != "commented on skills/notes/SKILL.md line 5 (c_4d7a1f0e)\n" || quote != "Keep notes short." {
+	if out != "Commented on skills/notes/SKILL.md line 5 (c_4d7a1f0e).\n" || quote != "Keep notes short." {
 		t.Fatalf("output = %q, anchor = %#v", out, anchor)
 	}
 }

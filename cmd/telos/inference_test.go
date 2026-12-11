@@ -227,7 +227,7 @@ func TestCloudInferenceRejectsAmbiguityAndPreservesModelSlashes(t *testing.T) {
 		{ID: "slash", Name: "Work/Router", Source: "byok"},
 	}
 	for _, model := range []string{"Work/model", "Work/Router/vendor/model"} {
-		if _, _, err := selectInferenceConnection(connections, model); err == nil || !strings.Contains(err.Error(), "matches multiple") {
+		if _, _, err := selectInferenceConnection(connections, model); err == nil || !strings.Contains(err.Error(), "matches more than one") {
 			t.Fatalf("selector %q: %v", model, err)
 		}
 	}
@@ -387,10 +387,10 @@ func TestCloudApplyInferenceErrors(t *testing.T) {
 		{"API key model rejected by Cloud", []string{"apply", path, "-m", "Test", "--model", "Work Anthropic/missing"}, "model is unavailable for this connection (HTTP 422)", 1},
 		{"subscription model rejected by Cloud", []string{"apply", path, "-m", "Test", "--model", "My ChatGPT/missing"}, "model is unavailable for this connection (HTTP 422)", 1},
 		{"missing API key or subscription", []string{"apply", path, "-m", "Test", "--model", "Missing/model"}, "No saved API key or subscription matches", 0},
-		{"missing model", []string{"apply", path, "-m", "Test", "--model", "Work Anthropic/"}, "model ID is required", 0},
-		{"invalid syntax", []string{"apply", path, "-m", "Test", "--model", "Work Anthropic"}, "--model must be", 0},
+		{"missing model", []string{"apply", path, "-m", "Test", "--model", "Work Anthropic/"}, "needs a model ID", 0},
+		{"invalid syntax", []string{"apply", path, "-m", "Test", "--model", "Work Anthropic"}, "--model takes", 0},
 		{"goal flag is removed", []string{"apply", path, "--goal", "sess_existing", "--model", "Work Anthropic/claude-test"}, "flag provided but not defined: -goal", 0},
-		{"empty context", []string{"config", "--context", ""}, "requires @handle", 0},
+		{"empty context", []string{"config", "--context", ""}, "takes @HANDLE", 0},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			publications.Store(0)
