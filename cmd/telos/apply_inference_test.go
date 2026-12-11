@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -140,6 +141,8 @@ func TestApplyInferenceInvalidFlagsDoNoWork(t *testing.T) {
 		{"@telos/demo:1.2.3", "--model", ""},
 		{"@telos/demo:1.2.3", "--thinking", ""},
 		{"@telos/demo:1.2.3", "--thinking", "HIGH"},
+		{"@telos/demo:1.2.3", "--access", ""},
+		{"@telos/demo:1.2.3", "--access", "secret"},
 		{"--goal", "sess_test", "--model", ""},
 		{"--goal", "sess_test", "--thinking", ""},
 		{"--goal", "sess_test", "--thinking", "HIGH"},
@@ -339,5 +342,77 @@ func TestApplySettingsWithAnUnchangedLocalSpec(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestApplyAccessIsSentOnlyWhenItChanges(t *testing.T) {
+	for _, tt := range []struct {
+		name                string
+		create              bool
+		args                []string
+		previewOperation    string
+		previewSource       previewSettingSource
+		previewAccess, sent string
+		operation           string
+	}{
+		{"new Goal", true, nil, "create", "cloud", "private", "", "created"},
+		{"new public Goal", true, []string{"--access", "public"}, "create", "override", "public", "public", "created"},
+		{"same access", false, []string{"--access", "private"}, "unchanged", "override", "private", "", "unchanged"},
+		{"access only", false, []string{"--access", "public"}, "update", "override", "public", "public", "updated"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			pkg := testApplyPackage(t)
+			handlers := inferenceApplyHandlers(pkg)
+			handlers["GET /api/deployments/goal_test"] = jsonResponse(cloud.SessionRecord{
+				ID: "goal_test", Name: "demo", PackageRef: "@telos/demo:1.2.3", PackageDigest: pkg.Digest,
+				CurrentRevisionID: "rev_before", AgentThinking: "medium", Access: "private",
+				InferenceSelection: &cloud.InferenceSelection{Source: "managed", Tier: "default"},
+			})
+			sent := "none"
+			var updates atomic.Int32
+			if tt.create {
+				handlers["GET /api/deployments"] = jsonResponse(map[string]any{"deployments": []any{}})
+				handlers["POST /api/deployments"] = func(w http.ResponseWriter, r *http.Request) {
+					if access, ok := decodeBody(t, r)["access"]; ok {
+						sent = fmt.Sprint(access)
+					}
+					jsonResponse(cloud.SessionRecord{ID: "goal_new", Name: "demo"})(w, r)
+				}
+			} else {
+				handlers["PUT /api/deployments/goal_test/access"] = func(w http.ResponseWriter, r *http.Request) {
+					if updates.Load() != 0 {
+						t.Error("access changed after the spec update")
+					}
+					sent = fmt.Sprint(decodeBody(t, r)["access"])
+					jsonResponse(map[string]string{"access": sent})(w, r)
+				}
+				handlers["PUT /api/deployments/goal_test"] = func(w http.ResponseWriter, r *http.Request) {
+					updates.Add(1)
+					jsonResponse(cloud.SessionRecord{ID: "goal_test", Name: "demo", CurrentRevisionID: "rev_before"})(w, r)
+				}
+			}
+			server := inferenceTestServer(t, handlers)
+			defer server.Close()
+			configureDryRunTest(t, server.URL)
+			args := append([]string{"@telos/demo:1.2.3", "-m", "Test"}, tt.args...)
+
+			preview := decodeApplyPreview(t, args...)
+			if preview.Operation != tt.previewOperation || preview.Proposed.Access != tt.previewAccess ||
+				preview.Proposed.AccessSource != tt.previewSource || sent != "none" {
+				t.Fatalf("preview = %+v, sent %s", preview, sent)
+			}
+			if !tt.create && (preview.Current == nil || preview.Current.Access != "private") {
+				t.Fatalf("preview current = %+v", preview.Current)
+			}
+
+			out := captureStdout(t, func() { cmdApply(append(args, "--json")) })
+			var result struct{ Operation string }
+			if err := json.Unmarshal([]byte(out), &result); err != nil {
+				t.Fatal(err)
+			}
+			if want := cmp.Or(tt.sent, "none"); sent != want || result.Operation != tt.operation {
+				t.Fatalf("sent access %s, want %s; operation %q, want %q", sent, want, result.Operation, tt.operation)
+			}
+		})
 	}
 }

@@ -77,7 +77,7 @@ version: 0.1.0
 
 ## Goal
 
-Run a public service for a shared reading list.
+Run a service for a shared reading list.
 
 - `POST /books` adds a title.
 - `GET /books` returns the current list.
@@ -103,6 +103,7 @@ Context   personal
 Package   @alice/reading-list:0.1.0
 Model     telos/default (workspace default)
 Thinking  cloud default (resolved on apply)
+Access    private
 ```
 
 `--diff` shows spec and skill file changes for both apply and dry runs.
@@ -127,10 +128,11 @@ Logs      telos logs g_c7d2f0a4e8
 
 The `apply` command returns immediately and starts the Goal in the cloud with a unique ID.
 
-To change the model or thinking effort, apply the same goal spec with the updated setting:
+To change the model, thinking effort, or who can open the service, apply the same goal spec with the updated setting:
 
 ```console
 $ telos apply SPEC.md -m "Use the max tier" --model telos/max --thinking high
+$ telos apply SPEC.md -m "Open to everyone" --access public
 ```
 
 If the goal spec and settings are unchanged, `apply` reports `No changes to <name>`.
@@ -219,6 +221,7 @@ Model     telos/default
 Thinking  medium
 Context   personal
 Service   https://reading-list-c7d2f0a4e8.usetelos.ai
+Access    private
 Cloud     $1.25 (compute $1.00, storage $0.25)
 Inference $3.40 (Telos)
 ```
@@ -226,7 +229,7 @@ Inference $3.40 (Telos)
 Costs come in two lines: `Cloud` (compute and storage) and `Inference` (through Telos, your own API key, or a subscription; see [Models](models.md)).
 
 Once ready, open the service and verify that the behavior is as desired.
-In this case, you would exercise `POST /books` and `GET /books` through the public URL to confirm everything is in order.
+In this case, you would exercise `POST /books` and `GET /books` at the service URL to confirm everything is in order. The service is private, so sign in with Telos in the browser, or send an access token from a program (see [Environment](environment.md#ingress)).
 
 Congratulations! Your first Goal is live.
 

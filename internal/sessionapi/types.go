@@ -353,8 +353,6 @@ type Session struct {
 	CompletionReason       *string          `json:"completion_reason,omitempty"`
 	VerifierConceded       *bool            `json:"verifier_conceded,omitempty"`
 	ServiceURL             *string          `json:"service_url,omitempty"`
-	DashboardURL           *string          `json:"dashboard_url,omitempty"`
-	DashboardDoc           *string          `json:"dashboard_doc,omitempty"`
 	CurrentSpecVersion     *int             `json:"current_spec_version,omitempty"`
 	SpecVersions           []map[string]any `json:"spec_versions"`
 	// VisibleEvents reports that GET /api/sessions/{id}/events pages hold only
@@ -435,8 +433,6 @@ type SessionListItem struct {
 	Error              *string        `json:"error,omitempty"`
 	TotalCostUSD       *float64       `json:"total_cost_usd,omitempty"`
 	ServiceURL         *string        `json:"service_url,omitempty"`
-	DashboardURL       *string        `json:"dashboard_url,omitempty"`
-	DashboardDoc       *string        `json:"dashboard_doc,omitempty"`
 	CurrentSpecVersion *int           `json:"current_spec_version,omitempty"`
 	VisibleEvents      bool           `json:"visible_events,omitempty"`
 
@@ -478,8 +474,6 @@ func SessionListItemFromSession(session Session) SessionListItem {
 		Error:              session.Error,
 		TotalCostUSD:       session.TotalCostUSD,
 		ServiceURL:         session.ServiceURL,
-		DashboardURL:       session.DashboardURL,
-		DashboardDoc:       session.DashboardDoc,
 		CurrentSpecVersion: session.CurrentSpecVersion,
 		VisibleEvents:      session.VisibleEvents,
 		Reconciliation:     session.Reconciliation,
@@ -506,8 +500,6 @@ func (item SessionListItem) AsSession() Session {
 		Error:              item.Error,
 		TotalCostUSD:       item.TotalCostUSD,
 		ServiceURL:         item.ServiceURL,
-		DashboardURL:       item.DashboardURL,
-		DashboardDoc:       item.DashboardDoc,
 		CurrentSpecVersion: item.CurrentSpecVersion,
 		VisibleEvents:      item.VisibleEvents,
 		Reconciliation:     item.Reconciliation,

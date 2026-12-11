@@ -143,7 +143,13 @@ func TestApplyRefusesBeforeUploadingTheSpec(t *testing.T) {
 			"settings from a member",
 			`{"deployments":[{"id":"goal_c7d2f0a4e8","name":"example","state":"running","can_deploy":true,"can_change_settings":false}]}`,
 			[]string{"apply", "SPEC.md", "-m", "Test", "--thinking", "low"},
-			"error: only workspace admins can change example's model or thinking\n",
+			"error: only workspace admins can change example's model, thinking, or access\n",
+		},
+		{
+			"access from a member",
+			`{"deployments":[{"id":"goal_c7d2f0a4e8","name":"example","state":"running","can_deploy":true,"can_change_settings":false}]}`,
+			[]string{"apply", "SPEC.md", "-m", "Test", "--access", "public"},
+			"error: only workspace admins can change example's model, thinking, or access\n",
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

@@ -33,7 +33,7 @@ interval: 6h                           # scheduled wake-up cycle
 
 ## Goal
 
-Run a public service for a shared reading list.
+Run a service for a shared reading list.
 
 - `POST /books` adds a title.
 - `GET /books` returns the current list.
