@@ -107,7 +107,7 @@ func TestTopLevelUsageMentionsHelpAndVersion(t *testing.T) {
 		"list [KIND]        List Goals, proposals, or comments",
 		"describe ID        Show a Goal or a proposal",
 		"delete ID          Delete a Goal or close a proposal",
-		"pause GOAL         Pause a goal's agents while its service keeps running",
+		"pause GOAL         Pause a Goal's agents while its service keeps running",
 		"resume GOAL        Restart a paused or blocked Goal's agents",
 		"exec GOAL -- CMD   Run a command in a paused Goal's workspace",
 		"pull ID|PACKAGE    Download a Goal, a proposal, or a package",

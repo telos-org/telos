@@ -90,7 +90,7 @@ func usage(out io.Writer) {
 	fmt.Fprintln(out, "  describe ID        Show a Goal or a proposal")
 	fmt.Fprintln(out, "  logs GOAL          Show recent activity")
 	fmt.Fprintln(out, "  delete ID          Delete a Goal or close a proposal")
-	fmt.Fprintln(out, "  pause GOAL         Pause a goal's agents while its service keeps running")
+	fmt.Fprintln(out, "  pause GOAL         Pause a Goal's agents while its service keeps running")
 	fmt.Fprintln(out, "  resume GOAL        Restart a paused or blocked Goal's agents")
 	fmt.Fprintln(out, "  exec GOAL -- CMD   Run a command in a paused Goal's workspace")
 	fmt.Fprintln(out, "")

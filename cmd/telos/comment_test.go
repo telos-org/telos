@@ -133,7 +133,7 @@ func TestCommentRefusesMisuseBeforeCallingCloud(t *testing.T) {
 		{[]string{"p_3f9a2b7c", "--line", "3"}, "error: -m TEXT is required\n"},
 		{[]string{"c_4d7a1f0e", "reply"}, "error: reply requires -m TEXT\n"},
 		{[]string{"c_4d7a1f0e", "resolve", "-m", "Hi"}, "error: resolve doesn't take -m\n"},
-		{[]string{"c_4d7a1f0e", "approve"}, "error: Unknown action \"approve\". Use reply, edit, resolve, reopen, or delete\n"},
+		{[]string{"c_4d7a1f0e", "approve"}, "error: Unknown action \"approve\". Use reply, edit, resolve, reopen, or delete.\n"},
 	} {
 		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
 			_, stderr, err := inferenceCLIProcess(t, append([]string{"comment"}, tt.args...)...)

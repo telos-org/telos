@@ -211,7 +211,7 @@ func ensureSessionWorkspace(sessionDir string, manifest *sessionapi.Manifest) er
 		// downgrade to an empty repo — the original source is gone and the
 		// runner has no way to fetch it back.
 		if manifest.Workspace != nil && manifest.Workspace.Mode != "" && manifest.Workspace.Mode != workspaceModeEmpty {
-			return fmt.Errorf("session workspace (%s) is missing and has no saved checkpoint. Recreate the session.", manifest.Workspace.Mode)
+			return fmt.Errorf("The session workspace (%s) is missing and has no saved checkpoint. Recreate the session.", manifest.Workspace.Mode)
 		}
 		base, err := initSnapshotRepo(active)
 		if err != nil {

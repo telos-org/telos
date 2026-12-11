@@ -296,7 +296,7 @@ func numericMapValue(values map[string]any, key string) int {
 
 func createPiExecutor(workspace string, cfg LocalRunConfig) (*executor.PiExecutor, error) {
 	if _, err := exec.LookPath("pi"); err != nil {
-		return nil, fmt.Errorf("local runs use the pi coding agent, but `pi` is not on your PATH. Install it with `npm install -g @earendil-works/pi-coding-agent`, then run `pi` and use `/login` to configure model credentials")
+		return nil, fmt.Errorf("Local runs use the pi coding agent, but `pi` is not on your PATH. Install it with `npm install -g @earendil-works/pi-coding-agent`, then run `pi` and use `/login` to configure model credentials.")
 	}
 	p := platform.NewLocalPlatform(workspace)
 	model := cfg.Model

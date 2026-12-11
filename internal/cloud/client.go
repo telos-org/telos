@@ -369,7 +369,7 @@ func RegistryReadClientForContext(contextOverride string) (*Client, error) {
 		context = strings.TrimSpace(cfg.Context)
 	}
 	if context != "" && context != "personal" {
-		return nil, fmt.Errorf("context %q requires login. Run `telos login` first", context)
+		return nil, fmt.Errorf("Context %q requires login. Run `telos login` first.", context)
 	}
 	endpoint := cfg.APIEndpoint
 	if endpoint == "" {

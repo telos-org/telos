@@ -81,7 +81,7 @@ func cmdComment(args []string) {
 		requireArgCount(fs, 2, "COMMENT and one of "+commentActionNames())
 		index := slices.IndexFunc(commentActions, func(action commentAction) bool { return action.name == fs.Arg(1) })
 		if index < 0 {
-			exitUsage("Unknown action %q. Use %s", fs.Arg(1), commentActionNames())
+			exitUsage("Unknown action %q. Use %s.", fs.Arg(1), commentActionNames())
 		}
 		action := commentActions[index]
 		switch {

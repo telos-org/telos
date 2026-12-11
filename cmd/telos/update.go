@@ -78,7 +78,7 @@ func updateCLI(executable, current, requested, baseURL string, client *http.Clie
 	}
 	if version != "latest" {
 		if !validCLIReleaseVersion(version) {
-			return installationUpdate{}, fmt.Errorf("Invalid release version %q. Use latest or a version such as v0.1.5", version)
+			return installationUpdate{}, fmt.Errorf("Invalid release version %q. Use latest or a version such as v0.1.5.", version)
 		}
 		version = "v" + strings.TrimPrefix(version, "v")
 	}

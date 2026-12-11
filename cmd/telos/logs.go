@@ -92,7 +92,7 @@ func cmdLogs(args []string) {
 			if *jsonOutput && transcriptNotReady(eventsErr) {
 				fmt.Fprintln(
 					os.Stderr,
-					"error: Structured events are unavailable for this older Goal. Omit --json for readable logs or use --raw for the transcript",
+					"error: Structured events are unavailable for this older Goal. Omit --json for readable logs or use --raw for the transcript.",
 				)
 				os.Exit(1)
 			}

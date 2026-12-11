@@ -123,7 +123,7 @@ func runSessionWorker(
 			continue // the game recorded the block; the next loop waits it out
 		} else if result.GameResult != game.GameSuccess {
 			failures++
-			fmt.Fprintf(os.Stderr, "Root session cycle failed (%s). See runner.log\n", result.GameResult)
+			fmt.Fprintf(os.Stderr, "Root session cycle failed (%s). See runner.log.\n", result.GameResult)
 			reason, message := sessionapi.ReasonInternalError, ""
 			if result.ProviderError != "" {
 				reason, message = sessionapi.ReasonInferenceProviderError, providerRetryHint+result.ProviderError
