@@ -174,14 +174,7 @@ func renderedLogRowFromEvent(event sessionapi.SessionEvent) (renderedLogRow, boo
 			return renderedLogRow{}, false
 		}
 		row.Level = "WARNING"
-		row.Summary = friendlyAgentError(errorText) + "; retrying"
-		// Older runtimes also logged the failure that ended the game, one past
-		// the budget; that row gets no count.
-		if current, ok := numericEventValue(event.Data["consecutive_failures"]); ok {
-			if maxFailures, hasMax := numericEventValue(event.Data["max_failures"]); hasMax && current <= maxFailures {
-				row.Detail = fmt.Sprintf("retry %d of %d", current, maxFailures)
-			}
-		}
+		row.Summary = friendlyAgentError(errorText) + ". " + retryMessage(event)
 		return row, true
 	case "goal_blocked":
 		row.Level = "ERROR"
@@ -360,6 +353,19 @@ func isTerminalLogFailureEvent(event string) bool {
 	return strings.HasSuffix(name, ".failed") ||
 		strings.HasSuffix(name, "_failed") ||
 		strings.HasSuffix(name, ".error")
+}
+
+func retryMessage(event sessionapi.SessionEvent) string {
+	count, hasCount := numericEventValue(event.Data["consecutive_failures"])
+	limit, hasLimit := numericEventValue(event.Data["max_failures"])
+	if !hasCount || !hasLimit || count < 1 || limit < 0 {
+		return "Retrying."
+	}
+	// Older runtimes also logged the failure that ended the cycle.
+	if count > limit {
+		return "Retry limit reached."
+	}
+	return fmt.Sprintf("Retry %d of %d.", count, limit)
 }
 
 func friendlyAgentError(errorText string) string {

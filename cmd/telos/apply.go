@@ -197,7 +197,7 @@ func prepareLocalApplyPackage(
 		}
 		if resolved == nil || resolved.Digest != existing.Digest {
 			return applyState{}, fmt.Errorf(
-				"package version %s already exists; bump version in SPEC.md before changing the spec or its skills", ref,
+				"Package version %s already exists. Bump the version in SPEC.md before changing the spec or its skills.", ref,
 			)
 		}
 	}
@@ -285,7 +285,7 @@ func applySkillRef(control *cloud.Client, scope string, publication packageSkill
 		case err != nil:
 			return "", fmt.Errorf("check skill version %s: %w", ref, err)
 		case record.Digest != digest:
-			return "", fmt.Errorf("skill version %s already exists with different content; bump version in SKILL.md", ref)
+			return "", fmt.Errorf("Skill version %s already exists with different content. Bump the version in SKILL.md.", ref)
 		default:
 			return ref, nil
 		}

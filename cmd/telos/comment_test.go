@@ -127,13 +127,13 @@ func TestCommentRefusesMisuseBeforeCallingCloud(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"goal_c7d2f0a4e8", "-m", "Hi"}, "error: a comment on a Goal requires --file and --line, or --field; only proposals take comments on the whole thing\n"},
+		{[]string{"goal_c7d2f0a4e8", "-m", "Hi"}, "error: To comment on a Goal, use --file and --line, or --field. Only proposals support comments on the whole proposal.\n"},
 		{[]string{"goal_c7d2f0a4e8", "-m", "Hi", "--line", "3", "--old"}, "error: --old applies only to a proposal\n"},
 		{[]string{"p_3f9a2b7c", "-m", "Hi", "--line", "3", "--field", "interval"}, "error: use --file and --line, or --field, not both\n"},
 		{[]string{"p_3f9a2b7c", "--line", "3"}, "error: -m TEXT is required\n"},
 		{[]string{"c_4d7a1f0e", "reply"}, "error: reply requires -m TEXT\n"},
 		{[]string{"c_4d7a1f0e", "resolve", "-m", "Hi"}, "error: resolve doesn't take -m\n"},
-		{[]string{"c_4d7a1f0e", "approve"}, "error: unknown action \"approve\"; use reply, edit, resolve, reopen, or delete\n"},
+		{[]string{"c_4d7a1f0e", "approve"}, "error: Unknown action \"approve\". Use reply, edit, resolve, reopen, or delete.\n"},
 	} {
 		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
 			_, stderr, err := inferenceCLIProcess(t, append([]string{"comment"}, tt.args...)...)
@@ -149,7 +149,7 @@ func TestCommentOnTheOldSideTakesOnlyARemovedLine(t *testing.T) {
 		"GET /api/proposals/p_3f9a2b7c": respondJSON(testProposal("pending")),
 	})
 	_, stderr, err := inferenceCLIProcess(t, "comment", "p_3f9a2b7c", "-m", "Hi", "--line", "8", "--old")
-	want := "error: SPEC.md line 8 isn't a line the proposal removes; --old takes a removed line's number from telos describe\n"
+	want := "error: SPEC.md line 8 isn't a line the proposal removes. For --old, use a removed line number from telos describe.\n"
 	if err == nil || stderr != want {
 		t.Fatalf("err=%v stderr=%q, want %q", err, stderr, want)
 	}
@@ -165,7 +165,7 @@ func TestLineAnchorQuotesALongLineUpToCloudsLimit(t *testing.T) {
 		t.Fatalf("anchor quote %d chars, prefix %q, suffix %q", len(anchor.Quote), anchor.Prefix, anchor.Suffix)
 	}
 	if _, err := lineAnchor(map[string]string{"SPEC.md": "# Goal\n\n"}, "SPEC.md", 2); err == nil ||
-		err.Error() != "SPEC.md line 2 is blank; comment on a line with text" {
+		err.Error() != "SPEC.md line 2 is blank. Comment on a line with text." {
 		t.Fatalf("blank line error = %v", err)
 	}
 }

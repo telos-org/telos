@@ -45,7 +45,7 @@ func (c *Client) ListInferenceConnections() ([]InferenceConnection, error) {
 		return nil, err
 	}
 	if result.Errors == nil {
-		return nil, fmt.Errorf("Cloud does not support unified inference discovery; update Cloud before selecting a saved API key or subscription")
+		return nil, fmt.Errorf("This version of Cloud does not support unified inference discovery. Update Cloud before selecting a saved API key or subscription.")
 	}
 	var failures []error
 	for source, message := range result.Errors {

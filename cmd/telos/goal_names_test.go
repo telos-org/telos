@@ -250,9 +250,9 @@ func TestCommandsRefuseTheWrongKindOfID(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"describe", "c_4d7a1f0e"}, "error: telos describe takes a GOAL or PROPOSAL; c_4d7a1f0e is a comment ID\n"},
-		{[]string{"apply", "c_4d7a1f0e"}, "error: telos apply takes SPEC.md or a PROPOSAL; c_4d7a1f0e is a comment ID\n"},
-		{[]string{"review", "goal_c7d2f0a4e8", "--approved"}, "error: telos review takes a PROPOSAL; goal_c7d2f0a4e8 is a goal ID\n"},
+		{[]string{"describe", "c_4d7a1f0e"}, "error: telos describe takes a GOAL or PROPOSAL. c_4d7a1f0e is a comment ID.\n"},
+		{[]string{"apply", "c_4d7a1f0e"}, "error: telos apply takes SPEC.md or a PROPOSAL. c_4d7a1f0e is a comment ID.\n"},
+		{[]string{"review", "goal_c7d2f0a4e8", "--approved"}, "error: telos review takes a PROPOSAL. goal_c7d2f0a4e8 is a goal ID.\n"},
 	} {
 		if _, stderr, err := inferenceCLIProcess(t, tt.args...); err == nil || stderr != tt.want {
 			t.Fatalf("%v: err=%v stderr=%q, want %q", tt.args, err, stderr, tt.want)

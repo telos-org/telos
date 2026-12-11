@@ -109,7 +109,7 @@ func idKind(id string) string {
 // of letting Cloud answer a route for the wrong kind of object.
 func requireIDKind(command, id, takes string, kinds ...string) {
 	if kind := idKind(id); !slices.Contains(kinds, kind) {
-		exitUsage("telos %s takes %s; %s is a %s ID", command, takes, id, kind)
+		exitUsage("telos %s takes %s. %s is a %s ID.", command, takes, id, kind)
 	}
 }
 

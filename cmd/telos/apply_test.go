@@ -105,7 +105,7 @@ func TestApplyChecksResolvedPackageVersion(t *testing.T) {
 		{name: "identical digest", version: "1.2.3", status: http.StatusOK, previewOperation: "unchanged"},
 		{
 			name: "different digest", version: "1.2.3", status: http.StatusOK,
-			wantError: "package version @telos/demo:1.2.3 already exists; bump version in SPEC.md",
+			wantError: "Package version @telos/demo:1.2.3 already exists. Bump the version in SPEC.md",
 		},
 		{
 			name: "read denied", version: "1.2.3", status: http.StatusForbidden,
@@ -529,7 +529,7 @@ func TestApplyAllowsUnversionedSkillMatchingOlderRegistryVersion(t *testing.T) {
 					}
 					stdout, stderr, err := inferenceCLIProcess(t, args...)
 					if change != "unchanged" {
-						if err == nil || stdout != "" || !strings.Contains(stderr, "bump version in SPEC.md") || writes.Load() != 0 {
+						if err == nil || stdout != "" || !strings.Contains(stderr, "Bump the version in SPEC.md") || writes.Load() != 0 {
 							t.Fatalf("changed inputs: error=%v writes=%d stdout=%s stderr=%s", err, writes.Load(), stdout, stderr)
 						}
 						return
@@ -597,7 +597,7 @@ func TestApplyDoesNotReplaceExplicitSkillVersionsWithExistingLocks(t *testing.T)
 			server := inferenceTestServer(t, handlers)
 			defer server.Close()
 			configureDryRunTest(t, server.URL)
-			assertApplyRejected(t, fixture.path, "bump version in SPEC.md")
+			assertApplyRejected(t, fixture.path, "Bump the version in SPEC.md")
 		})
 	}
 }
@@ -667,7 +667,7 @@ func TestDryRunDiffUsesLocalFilesForUnpublishedSkillVersion(t *testing.T) {
 	conflictServer := inferenceTestServer(t, handlers)
 	defer conflictServer.Close()
 	configureDryRunTest(t, conflictServer.URL)
-	assertApplyRejected(t, fixture.path, "bump version in SKILL.md")
+	assertApplyRejected(t, fixture.path, "Bump the version in SKILL.md")
 }
 
 func TestApplyDiffIsIndependentOfDryRun(t *testing.T) {
@@ -844,12 +844,12 @@ func TestApplyWithUnreadableDeployedBaseline(t *testing.T) {
 			}
 			out, stderr, err = inferenceCLIProcess(t, "apply", ref, "-m", "Test", "--json")
 			if err != nil || updates.Load() != 1 || !strings.Contains(out, `"operation": "updated"`) ||
-				!strings.Contains(stderr, "warning: could not read deployed baseline") {
+				!strings.Contains(stderr, "warning: Could not read the deployed baseline") {
 				t.Fatalf("apply error=%v writes=%d stdout=%s stderr=%s", err, updates.Load(), out, stderr)
 			}
 			out, stderr, err = inferenceCLIProcess(t, "apply", ref, "-m", "Test", "--diff", "--json")
 			if err != nil || updates.Load() != 2 || !strings.Contains(out, "Content diffs are unavailable.") ||
-				!strings.Contains(stderr, "warning: could not read deployed baseline") {
+				!strings.Contains(stderr, "warning: Could not read the deployed baseline") {
 				t.Fatalf("apply diff error=%v writes=%d stdout=%s stderr=%s", err, updates.Load(), out, stderr)
 			}
 		})

@@ -31,7 +31,7 @@ func resolveCloudInference(client *cloud.Client, model string) (*cloud.Inference
 		return nil, err
 	}
 	if connection.Source == "subscription" && connection.Status != "connected" {
-		return nil, fmt.Errorf("subscription %q is %s; reconnect it at %s", connection.Name, connection.Status, inferenceSettingsURL)
+		return nil, fmt.Errorf("Subscription %q is %s. Reconnect it at %s", connection.Name, connection.Status, inferenceSettingsURL)
 	}
 	return &cloud.InferenceSelection{Source: connection.Source, ConnectionID: connection.ID, Model: modelID}, nil
 }
@@ -44,15 +44,15 @@ func selectInferenceConnection(connections []cloud.InferenceConnection, model st
 		}
 	}
 	if len(matches) == 0 {
-		return cloud.InferenceConnection{}, "", fmt.Errorf("no saved API key or subscription matches --model %q; run `telos config` to list them", model)
+		return cloud.InferenceConnection{}, "", fmt.Errorf("No saved API key or subscription matches --model %q. Run `telos config` to list them.", model)
 	}
 	if len(matches) > 1 {
-		return cloud.InferenceConnection{}, "", fmt.Errorf("--model %q matches more than one saved API key or subscription; rename them at %s so each name is unique", model, inferenceSettingsURL)
+		return cloud.InferenceConnection{}, "", fmt.Errorf("--model %q matches multiple saved API keys or subscriptions. Give each a unique name at %s", model, inferenceSettingsURL)
 	}
 	connection := matches[0]
 	modelID := strings.TrimPrefix(model, connection.Name+"/")
 	if strings.TrimSpace(modelID) == "" {
-		return cloud.InferenceConnection{}, "", fmt.Errorf("a model ID is required; choose one at %s", inferenceSettingsURL)
+		return cloud.InferenceConnection{}, "", fmt.Errorf("A model ID is required. Choose one at %s", inferenceSettingsURL)
 	}
 	return connection, modelID, nil
 }

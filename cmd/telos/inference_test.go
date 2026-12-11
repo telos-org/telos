@@ -227,7 +227,7 @@ func TestCloudInferenceRejectsAmbiguityAndPreservesModelSlashes(t *testing.T) {
 		{ID: "slash", Name: "Work/Router", Source: "byok"},
 	}
 	for _, model := range []string{"Work/model", "Work/Router/vendor/model"} {
-		if _, _, err := selectInferenceConnection(connections, model); err == nil || !strings.Contains(err.Error(), "matches more than one") {
+		if _, _, err := selectInferenceConnection(connections, model); err == nil || !strings.Contains(err.Error(), "matches multiple") {
 			t.Fatalf("selector %q: %v", model, err)
 		}
 	}
@@ -386,7 +386,7 @@ func TestCloudApplyInferenceErrors(t *testing.T) {
 	}{
 		{"API key model rejected by Cloud", []string{"apply", path, "-m", "Test", "--model", "Work Anthropic/missing"}, "model is unavailable for this connection (HTTP 422)", 1},
 		{"subscription model rejected by Cloud", []string{"apply", path, "-m", "Test", "--model", "My ChatGPT/missing"}, "model is unavailable for this connection (HTTP 422)", 1},
-		{"missing API key or subscription", []string{"apply", path, "-m", "Test", "--model", "Missing/model"}, "no saved API key or subscription matches", 0},
+		{"missing API key or subscription", []string{"apply", path, "-m", "Test", "--model", "Missing/model"}, "No saved API key or subscription matches", 0},
 		{"missing model", []string{"apply", path, "-m", "Test", "--model", "Work Anthropic/"}, "model ID is required", 0},
 		{"invalid syntax", []string{"apply", path, "-m", "Test", "--model", "Work Anthropic"}, "--model must be", 0},
 		{"goal flag is removed", []string{"apply", path, "--goal", "sess_existing", "--model", "Work Anthropic/claude-test"}, "flag provided but not defined: -goal", 0},
@@ -477,7 +477,7 @@ func TestCloudInferenceRejectsLegacyConnectionResponse(t *testing.T) {
 		},
 	})
 	defer server.Close()
-	if _, err := resolveCloudInference(cloud.NewClient(server.URL, "token"), "Work/model"); err == nil || !strings.Contains(err.Error(), "update Cloud") {
+	if _, err := resolveCloudInference(cloud.NewClient(server.URL, "token"), "Work/model"); err == nil || !strings.Contains(err.Error(), "Update Cloud") {
 		t.Fatalf("unsupported Cloud response was accepted: %v", err)
 	}
 }

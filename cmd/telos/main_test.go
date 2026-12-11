@@ -107,7 +107,7 @@ func TestTopLevelUsageMentionsHelpAndVersion(t *testing.T) {
 		"list [KIND]        List Goals, proposals, or comments",
 		"describe ID        Show a Goal or a proposal",
 		"delete ID          Delete a Goal or close a proposal",
-		"pause GOAL         Stop a Goal's agents; its app keeps running",
+		"pause GOAL         Pause a Goal's agents while its service keeps running",
 		"resume GOAL        Restart a paused or blocked Goal's agents",
 		"exec GOAL -- CMD   Run a command in a paused Goal's workspace",
 		"pull ID|PACKAGE    Download a Goal, a proposal, or a package",
@@ -456,7 +456,7 @@ func TestDescribeAndLogsRequireCloudLogin(t *testing.T) {
 			out, stderr, err := inferenceCLIProcess(t, args...)
 			var exit *exec.ExitError
 			if !errors.As(err, &exit) || exit.ExitCode() != 1 || out != "" ||
-				stderr != "error: not logged in; run `telos login` first\n" {
+				stderr != "error: Run `telos login` to sign in first.\n" {
 				t.Fatalf("exit = %v, stdout = %q, stderr = %q", err, out, stderr)
 			}
 		})
@@ -780,7 +780,7 @@ func TestPushPackageSkillRejectsExistingPrivateDependency(t *testing.T) {
 	)
 	if err == nil || !strings.Contains(
 		err.Error(),
-		"change its visibility in Telos",
+		"Change its visibility in Telos",
 	) {
 		t.Fatalf("error: got %v", err)
 	}
@@ -884,7 +884,7 @@ func TestPublicPackagePublishErrorExplainsPrivateDependencyPromotion(t *testing.
 	})
 	if !strings.Contains(
 		err.Error(),
-		"change its visibility in Telos",
+		"Change its visibility in Telos",
 	) {
 		t.Fatalf("error: got %v", err)
 	}
@@ -895,7 +895,7 @@ func TestPublicPackagePublishErrorUsesStableDependencyCodes(t *testing.T) {
 		code string
 		want string
 	}{
-		{"registry_dependency_digest_mismatch", "rebuild the package lock"},
+		{"registry_dependency_digest_mismatch", "Rebuild the package lock"},
 		{"registry_dependency_unavailable", "missing or inaccessible"},
 		{"registry_dependency_not_downloadable", "not anonymously downloadable"},
 	}
@@ -919,7 +919,7 @@ func TestRegistryPublicationErrorExplainsIdentityKindCollision(t *testing.T) {
 		Code:       "registry_identity_kind_conflict",
 		Detail:     "identity belongs to another artifact kind",
 	})
-	if !strings.Contains(err.Error(), "choose a different package or skill name") {
+	if !strings.Contains(err.Error(), "Choose a different package or skill name") {
 		t.Fatalf("error: got %v", err)
 	}
 }

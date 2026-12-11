@@ -15,7 +15,7 @@ func cmdPropose(args []string) {
 	fs.StringVar(title, "t", "", "Same as --title")
 	description := fs.String("description", "", "Proposal description")
 	fs.StringVar(description, "d", "", "Same as --description")
-	message := fs.String("message", "", "Update message; required with SPEC.md and --onto")
+	message := fs.String("message", "", "Update message (required with SPEC.md and --onto)")
 	fs.StringVar(message, "m", "", "Same as --message")
 	onto := fs.String("onto", "", "ID of the proposal to update, rename, or describe")
 	jsonOut := fs.Bool("json", false, "JSON output")
@@ -37,7 +37,7 @@ func cmdPropose(args []string) {
 		case *title == "":
 			exitUsage("-t TITLE is required to open a proposal")
 		case flagNamesSet(fs, "m", "message"):
-			exitUsage("-m names an update; use it with --onto PROPOSAL")
+			exitUsage("-m names an update. Use it with --onto PROPOSAL.")
 		}
 		proposal, err := openProposal(cloudClient(contextOverride), specArg, *title, *description, contextOverride)
 		if err != nil {
@@ -66,7 +66,7 @@ func cmdPropose(args []string) {
 	case specArg != "" && *message == "":
 		exitUsage("-m MSG is required to add an update")
 	case specArg == "" && flagNamesSet(fs, "m", "message"):
-		exitUsage("-m names an update; add SPEC.md")
+		exitUsage("-m names an update. Add SPEC.md.")
 	case specArg == "" && edit == (cloud.ProposalEdit{}):
 		exitUsage("add SPEC.md with -m, or -t or -d, to change the proposal")
 	}
