@@ -37,7 +37,7 @@ not code style.
 Mark compatibility code with one line:
 
 ```go
-// TODO(jamesdoh0109): Remove once no Goal runs a runtime before v0.2.3.
+// TODO(<github-user>): Remove once <condition>.
 ```
 
 Find them with `git grep 'TODO(.*): Remove once'`.
