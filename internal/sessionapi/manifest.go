@@ -218,6 +218,7 @@ const (
 	DesiredStatusStopped SessionDesiredStatus = "stopped"
 )
 
+// TODO(rohangpta): Remove once no session has an open epoch from a runtime before v0.1.0: InCluster, Hostname, PodName and PodNamespace.
 type Runner struct {
 	Kind         string  `json:"kind,omitempty"`
 	PID          int     `json:"pid,omitempty"`
@@ -454,6 +455,7 @@ func (m *Manifest) IsStopped() bool {
 	case DesiredStatusRunning:
 		return false
 	}
+	// TODO(rohangpta): Remove once no session manifest predates v0.1.4.
 	// Manifests created before desired_status used the final epoch as session
 	// intent. Keep that narrow read-side compatibility path during migration.
 	last := m.LastEpoch()
@@ -602,6 +604,7 @@ func (c *SessionConfig) UnmarshalJSON(data []byte) error {
 		}
 		delete(raw, "inference_generation")
 	}
+	// TODO(rohangpta): Remove once no session from before v0.0.13 remains.
 	if _, ok := raw["workspace"]; ok {
 		delete(raw, "workspace")
 	}

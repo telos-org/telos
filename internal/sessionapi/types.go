@@ -357,6 +357,7 @@ type Session struct {
 	DashboardDoc           *string          `json:"dashboard_doc,omitempty"`
 	CurrentSpecVersion     *int             `json:"current_spec_version,omitempty"`
 	SpecVersions           []map[string]any `json:"spec_versions"`
+	// TODO(jamesdoh0109): Remove once Cloud stops reading visible_events, after no Goal runs a runtime before v0.2.2.
 	// VisibleEvents reports that GET /api/sessions/{id}/events pages hold only
 	// events a person sees. Pages from runtimes before v0.2.2 hold every event.
 	VisibleEvents bool `json:"visible_events,omitempty"`
@@ -365,6 +366,7 @@ type Session struct {
 	Issue          *Issue                 `json:"issue,omitempty"`
 	// Paused is always sent, so callers can tell runtimes that support pausing.
 	Paused bool `json:"paused"`
+	// TODO(jamesdoh0109): Remove once Cloud stops reading exec, after every Goal runs a runtime with telos 5a0a0c1.
 	// Exec is always true, so callers can tell runtimes that take pause and
 	// resume notes and run POST /api/sessions/{id}/exec.
 	Exec bool `json:"exec"`
