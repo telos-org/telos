@@ -155,9 +155,7 @@ func (fs *FileStore) Status(id string) (SessionStatus, error) {
 // notes. Cloud applies the same rules to runtimes before v0.2.2, whose pages
 // hold every event; testdata/visible_events.json keeps them equal.
 //
-// Remove the rules for events without an audience once no Goal runs a
-// runtime before v0.2.0, together with Cloud's copy in
-// telos/control/visible_activity.py.
+// TODO(jamesdoh0109): Remove once no Goal runs a runtime before v0.2.0: the rules for events without an audience, and Cloud's copy in telos/control/visible_activity.py.
 func visibleEvent(event SessionEvent) bool {
 	audience := event.Data["audience"]
 	forUser := audience == nil || audience == "user"
@@ -168,8 +166,8 @@ func visibleEvent(event SessionEvent) bool {
 		text, _ := event.Data["text"].(string)
 		kind, _ := event.Data["kind"].(string)
 		return forUser && strings.TrimSpace(text) != "" && !(audience == nil && LegacyAgentNote(kind, text))
-	// Runtimes before v0.2.3 wrote agent_suspended. Remove it once no Goal
-	// runs one.
+	// Runtimes before v0.2.3 wrote agent_suspended.
+	// TODO(jamesdoh0109): Remove once no Goal runs a runtime before v0.2.3: agent_suspended.
 	case "game_start", "agent_failure_recoverable", "agent_suspended",
 		"budget_exceeded", "game_error", "game_end", "external_update", "goal_blocked":
 		return forUser
@@ -179,8 +177,8 @@ func visibleEvent(event SessionEvent) bool {
 
 // LegacyAgentNote reports whether progress written before audiences existed
 // (runtimes before v0.2.0) was the agent's own note: a tool, review or
-// summary entry, or a routine file or command action. Remove once no Goal
-// runs a runtime before v0.2.0.
+// summary entry, or a routine file or command action.
+// TODO(jamesdoh0109): Remove once no Goal runs a runtime before v0.2.0.
 func LegacyAgentNote(kind, text string) bool {
 	switch strings.ToLower(kind) {
 	case "tool", "review", "summary":

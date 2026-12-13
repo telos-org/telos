@@ -52,8 +52,8 @@ func printLogSilence(out io.Writer, events []sessionapi.SessionEvent, now time.T
 	var latest *renderedLogRow
 	for _, event := range events {
 		// Cloud pages leave out agent_complete; local logs still have it.
-		// Runtimes before v0.2.3 wrote agent_suspended. Remove it once no Goal
-		// runs one.
+		// Runtimes before v0.2.3 wrote agent_suspended.
+		// TODO(jamesdoh0109): Remove once no Goal runs a runtime before v0.2.3: agent_suspended.
 		if event.Event == "game_end" || event.Event == "agent_complete" || event.Event == "agent_suspended" || event.Event == "goal_blocked" {
 			latest = nil
 			continue
@@ -364,7 +364,7 @@ func retryMessage(event sessionapi.SessionEvent) string {
 		return "Retrying."
 	}
 	// Runtimes before v0.2.3 also logged the failure that ended the cycle.
-	// Remove once no Goal runs one.
+	// TODO(jamesdoh0109): Remove once no Goal runs a runtime before v0.2.3.
 	if count > limit {
 		return "Retry limit reached."
 	}

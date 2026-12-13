@@ -34,12 +34,18 @@ not code style.
 
 ## Compatibility code
 
-Code kept for older runtimes, control planes, or stored data names what it
-serves and when it can go, as a comment beside it that starts "Remove once":
-`// Remove once no Goal runs a runtime before v0.2.3.` Name the release that
-made it unnecessary. Goals keep the runtime they started on until they are
-reprovisioned, so code for an older runtime stays while any Goal still runs
-one. Remove the code in the same change that drops its last consumer.
+Mark code kept for older runtimes, control planes, or stored data with one
+comment line in exactly this form, naming the GitHub user with the most
+context and the condition that lets it go:
+
+```go
+// TODO(jamesdoh0109): Remove once no Goal runs a runtime before v0.2.3.
+```
+
+List every marker with `git grep -n 'TODO(.*): Remove once'`. Keep the
+marker on one line so that grep finds it. Use TODO, not FIXME, which marks
+code that is wrong now. Goals keep the runtime they started on until they are
+reprovisioned, so code for an older runtime stays while any Goal runs one.
 
 ## Do not edit the CLI guide
 
