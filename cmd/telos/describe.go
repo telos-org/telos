@@ -135,28 +135,52 @@ func getCloudSession(sessionID, contextOverride string) (*cloud.SessionRecord, e
 }
 
 func getCloudSessionForContext(
-	sessionID string,
+	idOrName string,
 	contextOverride string,
 ) (*cloud.SessionRecord, string, error) {
 	control, err := cloud.ControlClientForContext(contextOverride)
 	if err != nil {
 		return nil, "", err
 	}
-	// An opaque ID can also be a valid name. Prefer the direct ID lookup.
-	session, err := control.GetSession(sessionID)
-	if cloud.IsStatus(err, 404) && spec.IsGoalName(sessionID) {
-		named, lookupErr := goalNamed(control, sessionID)
-		if lookupErr != nil {
-			return nil, "", lookupErr
-		}
-		if named != nil {
-			session, err = control.GetSession(named.ID)
+	id := idOrName
+	if spec.IsGoalName(idOrName) {
+		id, err = visibleGoalID(control, idOrName)
+		if err != nil {
+			return nil, "", err
 		}
 	}
+	session, err := control.GetSession(id)
 	if err != nil {
-		return nil, "", goalNotFound(err, sessionID, control.ContextName())
+		return nil, "", goalNotFound(err, id, control.ContextName())
 	}
 	return session, control.ContextName(), nil
+}
+
+// visibleGoalID resolves names against the same Goals as telos list, including
+// Goals shared from another workspace. Only resolved IDs go to the detail route.
+func visibleGoalID(control *cloud.Client, name string) (string, error) {
+	goals, err := control.ListSessions()
+	if err != nil {
+		return "", err
+	}
+	var ids []string
+	for _, goal := range goals {
+		if goal.ID == name {
+			return goal.ID, nil
+		}
+		if goal.Name == name {
+			ids = append(ids, goal.ID)
+		}
+	}
+	switch len(ids) {
+	case 0:
+		return "", fmt.Errorf("No Goal named %q in %s.", name, control.ContextName())
+	case 1:
+		return ids[0], nil
+	default:
+		slices.Sort(ids)
+		return "", fmt.Errorf("Multiple Goals named %q in %s. Use one of these IDs: %s.", name, control.ContextName(), strings.Join(ids, ", "))
+	}
 }
 
 func printCloudSessionDescription(out io.Writer, session cloud.SessionRecord) {
