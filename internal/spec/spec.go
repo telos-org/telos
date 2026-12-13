@@ -62,6 +62,11 @@ func IsSemver(version string) bool {
 	return semverRE.MatchString(strings.TrimSpace(version))
 }
 
+// IsGoalName reports whether name is valid in a Goal spec.
+func IsGoalName(name string) bool {
+	return dnsRE.MatchString(name)
+}
+
 // LoadEnvironment loads and validates a SPEC.md file. Relative `skills` paths
 // resolve against the spec's own directory.
 func LoadEnvironment(specPath string) (*EnvironmentSpec, error) {
@@ -120,7 +125,7 @@ func parseEnvFields(raw map[string]interface{}, path, baseDir, body string) (*En
 	if name == "" {
 		return nil, fmt.Errorf("%s: missing required field 'name'", path)
 	}
-	if !dnsRE.MatchString(name) {
+	if !IsGoalName(name) {
 		return nil, fmt.Errorf("invalid name '%s': must be lowercase DNS-compatible", name)
 	}
 	specBody := strings.TrimSpace(body)

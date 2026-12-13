@@ -14,7 +14,13 @@ import (
 )
 
 func cmdConfig(args []string) {
-	fs := newCommandFlagSet("config", "telos config [flags]")
+	fs := newCommandFlagSet("config", `telos config [flags]
+
+Show the current configuration:
+  telos config
+
+Save a default context for future commands:
+  telos config --context @acme`)
 	contextValue := fs.String("context", "", "Save the Cloud context as @handle, organization ID, or personal")
 	jsonOut := fs.Bool("json", false, "JSON output")
 	parseFlags(fs, args)

@@ -1108,6 +1108,26 @@ func TestListGoalsFiltersByStatus(t *testing.T) {
 	if want := "ID      NAME   STATUS   SERVICE\ngoal_b  inbox  blocked  -\n"; out != want {
 		t.Fatalf("output = %q, want %q", out, want)
 	}
+	out = captureStdout(t, func() { cmdList([]string{"--filter", "status=ready,status=paused"}) })
+	if want := "No Goals match status=ready,status=paused\n"; out != want {
+		t.Fatalf("output = %q, want %q", out, want)
+	}
+}
+
+func TestLocalListDistinguishesEmptyWorkspaceFromUnmatchedFilter(t *testing.T) {
+	configureLocalOnlyTest(t)
+	t.Setenv("TELOS_SESSION_DIR", t.TempDir())
+	list := func() { cmdList([]string{"--local", "--filter", "status=completed"}) }
+	if out := captureStdout(t, list); out != "no Goals\n" {
+		t.Fatalf("empty workspace: %q", out)
+	}
+	markdown := "---\nname: reading-list\nversion: 1.0.0\n---\n# Reading List\n"
+	if _, err := store().Create(sessionapi.SessionCreateRequest{SpecMarkdown: &markdown}); err != nil {
+		t.Fatal(err)
+	}
+	if out := captureStdout(t, list); out != "No Goals match status=completed\n" {
+		t.Fatalf("unmatched filter: %q", out)
+	}
 }
 
 func TestListRootGoalsFiltersBeforeApplyingLimit(t *testing.T) {
