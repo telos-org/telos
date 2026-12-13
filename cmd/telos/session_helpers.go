@@ -84,11 +84,13 @@ func isLocalApplyID(id string) bool {
 // isProposalID reports whether a command argument names a proposal. Check
 // IDs before paths: a folder may have any name.
 func isProposalID(id string) bool {
+	// TODO(jamesdoh0109): Remove once no proposal keeps a cr_ ID.
 	return hasIDPrefix(id, "p_", "cr_")
 }
 
 // isCommentID reports whether a command argument names a comment or reply.
 func isCommentID(id string) bool {
+	// TODO(jamesdoh0109): Remove once no comment keeps a cmt_, rpl_, rcm_ or rrp_ ID.
 	return hasIDPrefix(id, "c_", "cmt_", "rpl_", "rcm_", "rrp_")
 }
 

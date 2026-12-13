@@ -56,6 +56,7 @@ func LoadStoredConfig() (*Config, error) {
 		return nil, fmt.Errorf("read Telos config %s: %w", path, err)
 	}
 
+	// TODO(jamesdoh0109): Remove once no config.yaml from a CLI before v0.2.0 remains.
 	// Accept the removed model preference without retaining or saving it.
 	var stored struct {
 		Config       `yaml:",inline"`
