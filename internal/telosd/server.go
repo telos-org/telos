@@ -41,6 +41,9 @@ func Run(ctx context.Context, cfg Config, runtime sessionapi.RuntimeIdentity) er
 	if err := installPlatformSkills(ctx, materializer); err != nil {
 		return err
 	}
+	if err := baseStore.RecoverCommands(); err != nil {
+		log.Printf("recover commands: %v", err)
+	}
 	reconciler := newControllerReconciler(baseStore, substrate, materializer, cloudControllerDefaults())
 	if err := reconciler.ensureRootWorkers("server_started"); err != nil {
 		log.Printf("ensure root workers: %v", err)

@@ -73,7 +73,9 @@ name: reading-list
 version: 0.1.0
 ---
 
-# Goal
+# Reading list
+
+## Goal
 
 Run a public service for a shared reading list.
 
@@ -81,7 +83,7 @@ Run a public service for a shared reading list.
 - `GET /books` returns the current list.
 - Books remain available when the application restarts.
 
-# Acceptance
+## Acceptance
 
 - Add a title, restart the application, and confirm that `GET /books` still
   returns it.
@@ -110,26 +112,28 @@ Thinking  cloud default (resolved on apply)
 Once the preview looks good, use `telos apply` to deploy the spec to Telos Cloud.
 
 ```console
-$ telos apply SPEC.md
+$ telos apply SPEC.md -m "First version"
 Created reading-list
 
 Status    working
-Goal      goal_c7d2f0a4e8
+Goal      g_c7d2f0a4e8
 Package   @alice/reading-list:0.1.0
-Revision  sha256:8f21c47a91ee
+Revision  1
 Model     telos/default
 Thinking  medium
 Context   personal
-Logs      telos logs goal_c7d2f0a4e8
+Logs      telos logs g_c7d2f0a4e8
 ```
 
 The `apply` command returns immediately and starts the Goal in the cloud with a unique ID.
 
-To change only the model or thinking effort of an existing Goal (applies at next agent turn), omit the spec file:
+To change the model or thinking effort, apply the same goal spec with the updated setting:
 
 ```console
-$ telos apply --goal goal_c7d2f0a4e8 --model telos/max --thinking high
+$ telos apply SPEC.md -m "Use the max tier" --model telos/max --thinking high
 ```
+
+If the goal spec and settings are unchanged, `apply` reports `No changes to <name>`.
 
 ## Watch
 
@@ -139,11 +143,11 @@ For a one-line overview of all running Goals:
 
 ```console
 $ telos list
-NAME          STATUS   ID
-reading-list  working  goal_c7d2f0a4e8
+ID            NAME          STATUS
+g_c7d2f0a4e8  reading-list  working
 ```
 
-For a description of a specific Goal, run `telos describe goal_c7d2f0a4e8`.
+For a description of a specific Goal, run `telos describe g_c7d2f0a4e8`.
 
 After a model or thinking change, `describe` shows the new settings. The running turn may still use the previous ones until it finishes.
 
@@ -152,7 +156,7 @@ For scripts and agents, `telos describe --json` returns the same information as 
 To follow the agent's work in detail:
 
 ```console
-$ telos logs goal_c7d2f0a4e8
+$ telos logs g_c7d2f0a4e8
 ...
 [2026-10-08T17:02:11Z] [INFO] Working on the spec requirements
 [2026-10-08T17:06:48Z] [INFO] Stood up POST /books and GET /books per goal requirements
@@ -174,12 +178,18 @@ Add `--follow` to keep printing new activity as it happens, until the Goal stops
 | `paused` | Someone in your workspace [paused](#pause) the Goal. |
 | `stopped` | The Goal has stopped running, usually because you deleted it. |
 
+To filter Goals by status, use `--filter`:
+
+```console
+$ telos list --filter status=blocked
+```
+
 For a blocked or retrying Goal, `telos list` also shows the reason:
 
 ```console
 $ telos list
-NAME          STATUS                        ID
-reading-list  blocked (SPEC_UNSATISFIABLE)  goal_c7d2f0a4e8
+ID            NAME          STATUS
+g_c7d2f0a4e8  reading-list  blocked (SPEC_UNSATISFIABLE)
 ```
 
 | Reason | Status | Meaning | What to do |
@@ -189,7 +199,7 @@ reading-list  blocked (SPEC_UNSATISFIABLE)  goal_c7d2f0a4e8
 | `PAYMENT_PAST_DUE` | `blocked` | A payment failed. | Update the payment method. |
 | `SPEND_CAP_REACHED` | `blocked` | The workspace reached its monthly spend cap. | Raise or remove the cap. |
 | `WORKSPACE_ARCHIVED` | `blocked` | The workspace is archived. | Restore the workspace. |
-| `INTERNAL_ERROR` | `blocked` | The Goal failed to deploy. | Re-apply with `telos apply SPEC.md --goal goal_c7d2f0a4e8`. If it fails again, contact Telos support (hello@usetelos.ai) with the Goal ID. |
+| `INTERNAL_ERROR` | `blocked` | The Goal failed to deploy. | Re-apply with `telos apply SPEC.md -m "MSG"`. If it fails again, contact Telos support (hello@usetelos.ai) with the Goal ID. |
 | `INTERNAL_ERROR` | `retrying` | Telos hit an error on its side. | Nothing at first. Telos keeps retrying. If it doesn't recover, contact Telos support (hello@usetelos.ai) with the Goal ID. |
 | `INFERENCE_PROVIDER_ERROR` | `retrying` | The model provider is returning errors. | Check the Goal's API key or subscription, or wait for the model provider to recover. |
 
@@ -200,11 +210,11 @@ You can [pause](#pause) the Goal anytime to stop the retries. Billing and worksp
 When Telos is done working, `describe` reports the Goal as `ready`, with its service URL and what it has cost so far.
 
 ```console
-$ telos describe goal_c7d2f0a4e8
+$ telos describe g_c7d2f0a4e8
 Name      reading-list
 Status    ready
-Goal      goal_c7d2f0a4e8
-Revision  sha256:8f21c47a91ee
+Goal      g_c7d2f0a4e8
+Revision  1
 Model     telos/default
 Thinking  medium
 Context   personal
@@ -224,16 +234,16 @@ Congratulations! Your first Goal is live.
 
 Suppose the reading list now needs attribution. Edit the same `SPEC.md`, bump its version to `0.2.0`, and add "Every book records who added it" to the Goal.
 
-Names are unique within a context, so updates target the Goal by its ID with `--goal`. Without it, `telos apply` refuses to create a second `reading-list`.
+`telos apply` updates the Goal with the same name in the selected workspace.
 
 Preview the update against the existing Goal:
 
 ```console
-$ telos apply SPEC.md --goal goal_c7d2f0a4e8 --dry-run
+$ telos apply SPEC.md --dry-run
 Would update reading-list
 
 Context   personal
-Goal      goal_c7d2f0a4e8
+Goal      g_c7d2f0a4e8
 Package   @alice/reading-list:0.1.0 -> @alice/reading-list:0.2.0
 Model     unchanged
 Thinking  unchanged
@@ -242,58 +252,89 @@ Thinking  unchanged
 Apply the update:
 
 ```console
-$ telos apply SPEC.md --goal goal_c7d2f0a4e8
+$ telos apply SPEC.md -m "Record who added each book"
 Updated reading-list
 
 Status    working
-Goal      goal_c7d2f0a4e8
+Goal      g_c7d2f0a4e8
 Package   @alice/reading-list:0.1.0 -> @alice/reading-list:0.2.0
-Revision  sha256:3211e85fe81b
+Revision  2
 Model     telos/default
 Thinking  medium
 Context   personal
 Service   https://reading-list-c7d2f0a4e8.usetelos.ai
-Logs      telos logs goal_c7d2f0a4e8
+Logs      telos logs g_c7d2f0a4e8
 ```
 
 This applies the update in place, and Telos begins reconciling toward the new desired state. Continue to monitor status from `working` to `ready`, then exercise the updated API behavior.
 
+`-m "MSG"` describes the revision and is required.
+
 If the Goal has been updated by someone else, you can fetch its current spec with:
 
 ```console
-$ telos get goal_c7d2f0a4e8
+$ telos pull g_c7d2f0a4e8
+pulled reading-list into ./reading-list/
 ```
 
 This writes the spec and its skills to a directory named after the Goal. Use `--output <dir>` to override the directory name.
+
+On a Goal that requires proposals, propose the change instead. See [Proposals](proposals.md).
 
 ## Pause
 
 To stop the harness working on a Goal, you can pause it with:
 
 ```console
-$ telos pause goal_c7d2f0a4e8
-Paused goal_c7d2f0a4e8
+$ telos pause g_c7d2f0a4e8 -m "Pausing to review spending."
+Paused g_c7d2f0a4e8
 ```
 
 The service keeps running while the Goal is paused. To resume the harness, run:
 
 ```console
-$ telos resume goal_c7d2f0a4e8
-Resumed goal_c7d2f0a4e8
+$ telos resume g_c7d2f0a4e8 -m "Resuming after spending review."
+Resumed g_c7d2f0a4e8
 ```
 
 Only workspace admins can pause or resume a Goal. A Goal can be paused while it's `working`, `ready` or `retrying`, and resumed while it's `paused` or blocked by its spec.
+
+## Exec
+
+While a Goal is [paused](#pause), you can run commands in its workspace with `telos exec`. Everything after `--` is the command.
+
+> IMPORTANT: Use Exec as a last resort for investigations and hotfixes. Manual changes can cause state drift that conflicts with the goal spec. You as the user are responsible for communicating the reason for `exec` operations in the respective `pause` and `resume` invocations, and editing the goal spec as needed.
+
+
+```console
+$ telos exec g_c7d2f0a4e8 -- rm logs/debug.log
+```
+
+Each invocation runs one command (without a shell). To use pipes or `&&`, wrap it in one: `telos exec g_c7d2f0a4e8 -- sh -c 'npm test && npm run lint'`. Attaching an interactive terminal is currently unsupported.
+
+| Option | What it does |
+|---|---|
+| `--timeout D` | How long the command can run, in seconds or minutes, such as `30s` or `1m`, from `1s` to `80s`. The default is `1m`. |
+| `--stdin FILE` | Sends `FILE` to the command as its input. Use `-` to send your terminal's input. Up to 2 MiB. |
+| `--json` | Prints the result as JSON. |
+
+In your resume message, explain what you changed and why.
+
+```console
+$ telos resume g_c7d2f0a4e8 -m "logs/debug.log had filled the disk."
+Resumed g_c7d2f0a4e8
+```
 
 ## Delete
 
 If you would like to delete your Goal, along with its environment and the code the agent wrote — you can run:
 
 ```console
-$ telos delete goal_c7d2f0a4e8
+$ telos delete g_c7d2f0a4e8
 delete requested for reading-list
 
 Status    stopped
-Goal      goal_c7d2f0a4e8
+Goal      g_c7d2f0a4e8
 Context   personal
 ```
 

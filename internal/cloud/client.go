@@ -77,19 +77,33 @@ type SessionRecord struct {
 	Reason  string `json:"reason,omitempty"`
 	Message string `json:"message,omitempty"`
 	// StatusReason is what Clouds before the rename send instead of Message.
-	StatusReason   string            `json:"status_reason,omitempty"`
-	LastRetryAt    string            `json:"last_retry_at,omitempty"`
-	NextRetryAt    string            `json:"next_retry_at,omitempty"`
-	PackageRef     string            `json:"package_ref"`
-	PackageDigest  string            `json:"package_digest"`
-	RuntimeVersion *string           `json:"runtime_version,omitempty"`
-	AgentModel     string            `json:"agent_model,omitempty"`
-	AgentThinking  string            `json:"agent_thinking,omitempty"`
-	Inference      *InferenceSummary `json:"inference,omitempty"`
-	Billing        *GoalBilling      `json:"billing,omitempty"`
-	AccessSource   string            `json:"access_source,omitempty"`
-	ServiceURL     *string           `json:"service_url,omitempty"`
-	DashboardURL   *string           `json:"dashboard_url,omitempty"`
+	StatusReason        string              `json:"status_reason,omitempty"`
+	LastRetryAt         string              `json:"last_retry_at,omitempty"`
+	NextRetryAt         string              `json:"next_retry_at,omitempty"`
+	PackageRef          string              `json:"package_ref"`
+	PackageDigest       string              `json:"package_digest"`
+	CurrentRevisionID   string              `json:"current_revision_id,omitempty"`
+	RuntimeVersion      *string             `json:"runtime_version,omitempty"`
+	AgentModel          string              `json:"agent_model,omitempty"`
+	AgentThinking       string              `json:"agent_thinking,omitempty"`
+	Inference           *InferenceSummary   `json:"inference,omitempty"`
+	InferenceSelection  *InferenceSelection `json:"inference_selection,omitempty"`
+	InferenceGeneration *int                `json:"inference_generation,omitempty"`
+	// InferenceApplied means the runtime has stored the settings for its next turn.
+	InferenceApplied *bool        `json:"inference_applied,omitempty"`
+	Billing          *GoalBilling `json:"billing,omitempty"`
+	AccessSource     string       `json:"access_source,omitempty"`
+	// CurrentRevisionSequence numbers the current revision in the Goal's
+	// history: 1, 2, 3…
+	CurrentRevisionSequence int `json:"current_revision_sequence,omitempty"`
+	// CanDeploy is whether the viewer may deploy a spec directly, rather than
+	// propose it.
+	CanDeploy bool `json:"can_deploy"`
+	// CanChangeSettings is whether the viewer may change the model or
+	// thinking: workspace admins only.
+	CanChangeSettings bool    `json:"can_change_settings"`
+	ServiceURL        *string `json:"service_url,omitempty"`
+	DashboardURL      *string `json:"dashboard_url,omitempty"`
 	// FailureReason is the raw lifecycle error; only --json shows it.
 	FailureReason *string `json:"failure_reason,omitempty"`
 	CreatedAt     string  `json:"created_at"`
@@ -102,11 +116,16 @@ type SessionCreateOptions struct {
 	AgentThinking   string
 	AgentTimeoutSec *int
 	Inference       *InferenceSelection
+	RevisionMessage string
 }
 
 type SessionUpdateOptions struct {
-	PackageRef string `json:"package_ref"`
-	Force      bool   `json:"force,omitempty"`
+	ExpectedCurrentRevisionID string              `json:"expected_current_revision_id,omitempty"`
+	PackageRef                string              `json:"package_ref"`
+	RevisionMessage           string              `json:"revision_message,omitempty"`
+	Force                     bool                `json:"force,omitempty"`
+	Inference                 *InferenceSelection `json:"inference,omitempty"`
+	AgentThinking             *string             `json:"agent_thinking,omitempty"`
 }
 
 // The hosted control API still exposes cloud sessions at /api/deployments.
@@ -303,7 +322,7 @@ func ControlClientForContext(contextOverride string) (*Client, error) {
 	}
 	token := cfg.AuthToken
 	if token == "" {
-		return nil, fmt.Errorf("not logged in; run `telos login` first")
+		return nil, fmt.Errorf("Run `telos login` to sign in first.")
 	}
 	client := NewClient(endpoint, token)
 	context := strings.TrimSpace(contextOverride)
@@ -350,7 +369,7 @@ func RegistryReadClientForContext(contextOverride string) (*Client, error) {
 		context = strings.TrimSpace(cfg.Context)
 	}
 	if context != "" && context != "personal" {
-		return nil, fmt.Errorf("context %q requires login; run `telos login` first", context)
+		return nil, fmt.Errorf("Context %q requires login. Run `telos login` first.", context)
 	}
 	endpoint := cfg.APIEndpoint
 	if endpoint == "" {
@@ -454,20 +473,9 @@ func (c *Client) PublishSkillVersionWithVisibility(
 	files map[string]SkillFile,
 	visibility string,
 ) (*SkillRecord, error) {
-	type skillFileRequest struct {
-		DataBase64 string `json:"data_base64"`
-		Mode       string `json:"mode"`
-	}
-	bodyFiles := make(map[string]skillFileRequest, len(files))
-	for path, file := range files {
-		bodyFiles[path] = skillFileRequest{
-			DataBase64: base64.StdEncoding.EncodeToString(file.Data),
-			Mode:       file.Mode,
-		}
-	}
 	payload := map[string]any{
 		"name":  name,
-		"files": bodyFiles,
+		"files": skillFilesRequest(files),
 	}
 	if strings.TrimSpace(scope) != "" {
 		payload["scope"] = scope
@@ -495,6 +503,20 @@ func (c *Client) PublishSkillVersionWithVisibility(
 		return nil, err
 	}
 	return &record, nil
+}
+
+type skillFileRequest struct {
+	DataBase64 string `json:"data_base64"`
+	Mode       string `json:"mode"`
+}
+
+// skillFilesRequest encodes skill files the way the skill routes take them.
+func skillFilesRequest(files map[string]SkillFile) map[string]skillFileRequest {
+	body := make(map[string]skillFileRequest, len(files))
+	for path, file := range files {
+		body[path] = skillFileRequest{DataBase64: base64.StdEncoding.EncodeToString(file.Data), Mode: file.Mode}
+	}
+	return body
 }
 
 func (c *Client) GetSkill(scope, name string) (*SkillRecord, error) {
@@ -590,6 +612,9 @@ func (c *Client) CreateSession(opts SessionCreateOptions) (*SessionRecord, error
 	if opts.AgentTimeoutSec != nil {
 		payload["agent_timeout_sec"] = *opts.AgentTimeoutSec
 	}
+	if opts.RevisionMessage != "" {
+		payload["revision_message"] = opts.RevisionMessage
+	}
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return nil, err
@@ -645,18 +670,24 @@ func (c *Client) GetSession(sessionID string) (*SessionRecord, error) {
 	return getJSONWithRetry[SessionRecord](context.Background(), c, "/api/deployments/"+url.PathEscape(sessionID))
 }
 
-// PauseSession stops a Goal's agents until ResumeSession. Workspace admins only.
-func (c *Client) PauseSession(sessionID string) (*SessionRecord, error) {
-	return c.postSession(sessionID, "pause")
+// PauseSession stops a Goal's agents until ResumeSession. The message tells
+// the agents why. Workspace admins only.
+func (c *Client) PauseSession(sessionID, message string) (*SessionRecord, error) {
+	return c.postSession(sessionID, "pause", message)
 }
 
 // ResumeSession lifts a pause and has the runtime check a blocked Goal again.
-func (c *Client) ResumeSession(sessionID string) (*SessionRecord, error) {
-	return c.postSession(sessionID, "resume")
+// The message tells the agents what changed and what to do next.
+func (c *Client) ResumeSession(sessionID, message string) (*SessionRecord, error) {
+	return c.postSession(sessionID, "resume", message)
 }
 
-func (c *Client) postSession(sessionID, action string) (*SessionRecord, error) {
-	resp, err := c.do("POST", "/api/deployments/"+url.PathEscape(sessionID)+"/"+action, nil)
+func (c *Client) postSession(sessionID, action, message string) (*SessionRecord, error) {
+	body, err := json.Marshal(map[string]string{"message": message})
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.do("POST", "/api/deployments/"+url.PathEscape(sessionID)+"/"+action, body)
 	if err != nil {
 		return nil, err
 	}
@@ -669,6 +700,41 @@ func (c *Client) postSession(sessionID, action string) (*SessionRecord, error) {
 		return nil, err
 	}
 	return &response, nil
+}
+
+// Exec runs argv, with no shell, in a paused Goal's workspace and returns the
+// command's result once it has finished or reached its time limit. A nonzero
+// exit code is a result, not an error. It is sent once: a lost answer may
+// follow a command that ran.
+func (c *Client) Exec(goalID string, argv []string, stdin []byte, timeout time.Duration) (*sessionapi.ExecResponse, error) {
+	body, err := json.Marshal(map[string]any{
+		"argv":      argv,
+		"stdin_b64": base64.StdEncoding.EncodeToString(stdin),
+		"timeout_s": int((timeout + time.Second - 1) / time.Second),
+	})
+	if err != nil {
+		return nil, err
+	}
+	// The answer comes when the command ends, so wait out its time limit on
+	// top of the usual timeout.
+	waiting, httpClient := *c, *c.HTTP
+	if httpClient.Timeout > 0 {
+		httpClient.Timeout += timeout
+	}
+	waiting.HTTP = &httpClient
+	resp, err := waiting.do(http.MethodPost, "/api/deployments/"+url.PathEscape(goalID)+"/exec", body)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, readError(resp)
+	}
+	var result sessionapi.ExecResponse
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, err
+	}
+	return &result, nil
 }
 
 func (c *Client) DeleteSession(sessionID string) (*SessionRecord, error) {
@@ -897,4 +963,52 @@ func readError(resp *http.Response) error {
 		return &APIError{StatusCode: resp.StatusCode, Detail: string(data)}
 	}
 	return &APIError{StatusCode: resp.StatusCode}
+}
+
+// downloadBundle starts a bundle download; the caller closes the body.
+func (c *Client) downloadBundle(path string) (*http.Response, error) {
+	resp, err := c.do(http.MethodGet, path, nil)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		defer resp.Body.Close()
+		return nil, readError(resp)
+	}
+	return resp, nil
+}
+
+func withQuery(path string, query url.Values) string {
+	if len(query) == 0 {
+		return path
+	}
+	return path + "?" + query.Encode()
+}
+
+// sendJSON makes one write request and decodes its JSON response. Writes are
+// never retried: a lost response does not mean they were rejected.
+func sendJSON[T any](c *Client, method, path string, body any) (*T, error) {
+	var data []byte
+	if body != nil {
+		var err error
+		if data, err = json.Marshal(body); err != nil {
+			return nil, err
+		}
+	}
+	resp, err := c.do(method, path, data)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return nil, readError(resp)
+	}
+	var result T
+	if resp.StatusCode == http.StatusNoContent {
+		return &result, nil
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, err
+	}
+	return &result, nil
 }

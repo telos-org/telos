@@ -79,7 +79,7 @@ func TestUnmarkedLogsKeepOriginalOutput(t *testing.T) {
 	}
 	const expected = "[2026-08-10T12:00:00Z] [INFO] Running integration tests\n" +
 		"[2026-08-10T12:00:00Z] [INFO] Planning complete — Building the app next.\n" +
-		"[2026-08-10T12:00:00Z] [WARNING] Model provider unavailable; retrying — retry 1 of 3\n" +
+		"[2026-08-10T12:00:00Z] [WARNING] Model provider unavailable. Retry 1 of 3.\n" +
 		"[2026-08-10T12:00:00Z] [INFO] Current revision accepted\n"
 	var out bytes.Buffer
 	printStructuredLogs(&out, events, logViewOptions{All: true, Active: true})
@@ -216,7 +216,7 @@ func TestRenderedLogRowUsesStandardSeverityLevels(t *testing.T) {
 			"max_failures":         5,
 		},
 	})
-	if !visible || retry.Level != "WARNING" || retry.Summary != "Model provider unavailable; retrying" || retry.Detail != "retry 2 of 5" {
+	if !visible || retry.Level != "WARNING" || retry.Summary != "Model provider unavailable. Retry 2 of 5." || retry.Detail != "" {
 		t.Fatalf("retry row = %#v visible=%v", retry, visible)
 	}
 
@@ -315,12 +315,22 @@ func TestRetryActivityDoesNotRequireRawDiagnostics(t *testing.T) {
 			"max_failures":         3,
 		},
 	})
-	if !visible || row.Level != "WARNING" || row.Summary != "Execution error; retrying" || row.Detail != "retry 2 of 3" {
+	if !visible || row.Level != "WARNING" || row.Summary != "Execution error. Retry 2 of 3." || row.Detail != "" {
 		t.Fatalf("retry metadata did not produce activity: %#v visible=%v", row, visible)
 	}
 }
 
-func TestRetryActivityPastTheBudgetHasNoCount(t *testing.T) {
+func TestRetryActivityWithoutCounts(t *testing.T) {
+	row, visible := renderedLogRowFromEvent(sessionapi.SessionEvent{
+		Event: "agent_failure_recoverable",
+		Data:  map[string]any{"message": "Agent turn failed."},
+	})
+	if !visible || row.Summary != "Execution error. Retrying." || row.Detail != "" {
+		t.Fatalf("row = %#v visible=%v", row, visible)
+	}
+}
+
+func TestRetryActivityPastTheBudgetReportsTheLimit(t *testing.T) {
 	// Older runtimes logged the failure that ended the game as one more retry.
 	row, visible := renderedLogRowFromEvent(sessionapi.SessionEvent{
 		Event: "agent_failure_recoverable",
@@ -330,7 +340,26 @@ func TestRetryActivityPastTheBudgetHasNoCount(t *testing.T) {
 			"max_failures":         3,
 		},
 	})
-	if !visible || row.Detail != "" {
+	if !visible || row.Summary != "Execution error. Retry limit reached." || row.Detail != "" {
 		t.Fatalf("row = %#v visible=%v", row, visible)
+	}
+}
+
+func TestPauseAndResumeNotesShowTheirAuthorAndMessage(t *testing.T) {
+	timestamp := "2026-11-21T19:00:00Z"
+	note := func(source, message string) sessionapi.SessionEvent {
+		return sessionapi.SessionEvent{Event: "external_update", Timestamp: &timestamp, Data: map[string]any{
+			"source": source, "operator": "ada@example.com", "message": message,
+		}}
+	}
+	var output bytes.Buffer
+	printStructuredLogs(&output, []sessionapi.SessionEvent{
+		note("pause", "Fixing the cart by hand."),
+		note("resume", "The cart loads once now."),
+	}, logViewOptions{Tail: defaultLogTail})
+	want := "[2026-11-21T19:00:00Z] [INFO] Pause note from ada@example.com — Fixing the cart by hand.\n" +
+		"[2026-11-21T19:00:00Z] [INFO] Resume note from ada@example.com — The cart loads once now.\n"
+	if output.String() != want {
+		t.Fatalf("logs =\n%s", output.String())
 	}
 }

@@ -88,6 +88,12 @@ func requireArgCount(fs *flag.FlagSet, count int, expected string) {
 	os.Exit(2)
 }
 
+// exitUsage reports a misused command and exits with the usage status.
+func exitUsage(format string, args ...any) {
+	fmt.Fprintf(os.Stderr, "error: "+format+"\n", args...)
+	os.Exit(2)
+}
+
 func reorderInterspersedFlags(fs *flag.FlagSet, args []string) []string {
 	flags := make([]string, 0, len(args))
 	positionals := make([]string, 0, len(args))
@@ -267,7 +273,7 @@ var thinkingLevels = []string{"low", "medium", "high", "xhigh"}
 func thinkingOption(fs *flag.FlagSet, value string) (string, error) {
 	level := stringOption(fs, "thinking", value, "TELOS_THINKING")
 	if level != "" && !slices.Contains(thinkingLevels, level) {
-		return "", fmt.Errorf("--thinking / TELOS_THINKING must be one of %s; got %q", strings.Join(thinkingLevels, ", "), level)
+		return "", fmt.Errorf("--thinking / TELOS_THINKING must be one of %s (got %q)", strings.Join(thinkingLevels, ", "), level)
 	}
 	return level, nil
 }

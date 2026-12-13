@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -84,11 +85,7 @@ func TestCloudApplyModelPrecedenceIgnoresLegacyDefault(t *testing.T) {
 			flags: []string{"--model", "telos/default"},
 			want:  &cloud.InferenceSelection{Source: "managed", Tier: "default"},
 		},
-		{
-			name:  "empty flag defers to workspace",
-			env:   "telos/max",
-			flags: []string{"--model", ""},
-		},
+
 		{
 			name:  "subscription override",
 			flags: []string{"--model", "openai-rohan/gpt-5.6-sol"},
@@ -147,7 +144,7 @@ func TestCloudApplyModelPrecedenceIgnoresLegacyDefault(t *testing.T) {
 				t.Fatal(err)
 			}
 			captureStdout(t, func() {
-				cmdApply(append([]string{"@telos/demo:1.2.3", "--json"}, tt.flags...))
+				cmdApply(append([]string{"@telos/demo:1.2.3", "-m", "Test", "--json"}, tt.flags...))
 			})
 
 			var request map[string]json.RawMessage
@@ -230,7 +227,7 @@ func TestCloudInferenceRejectsAmbiguityAndPreservesModelSlashes(t *testing.T) {
 		{ID: "slash", Name: "Work/Router", Source: "byok"},
 	}
 	for _, model := range []string{"Work/model", "Work/Router/vendor/model"} {
-		if _, _, err := selectInferenceConnection(connections, model); err == nil || !strings.Contains(err.Error(), "matches more than one") {
+		if _, _, err := selectInferenceConnection(connections, model); err == nil || !strings.Contains(err.Error(), "matches multiple") {
 			t.Fatalf("selector %q: %v", model, err)
 		}
 	}
@@ -300,6 +297,18 @@ func TestInferenceCLIProcess(t *testing.T) {
 		cmdPause(args[1:])
 	case "resume":
 		cmdResume(args[1:])
+	case "exec":
+		cmdExec(args[1:])
+	case "propose":
+		cmdPropose(args[1:])
+	case "review":
+		cmdReview(args[1:])
+	case "comment":
+		cmdComment(args[1:])
+	case "delete":
+		cmdDelete(args[1:])
+	case "pull":
+		cmdPull(args[1:])
 	default:
 		os.Args = append([]string{os.Args[0]}, args...)
 		main()
@@ -375,12 +384,12 @@ func TestCloudApplyInferenceErrors(t *testing.T) {
 		message  string
 		requests int32
 	}{
-		{"API key model rejected by Cloud", []string{"apply", path, "--model", "Work Anthropic/missing"}, "model is unavailable for this connection (HTTP 422)", 1},
-		{"subscription model rejected by Cloud", []string{"apply", path, "--model", "My ChatGPT/missing"}, "model is unavailable for this connection (HTTP 422)", 1},
-		{"missing API key or subscription", []string{"apply", path, "--model", "Missing/model"}, "no saved API key or subscription matches", 0},
-		{"missing model", []string{"apply", path, "--model", "Work Anthropic/"}, "model ID is required", 0},
-		{"invalid syntax", []string{"apply", path, "--model", "Work Anthropic"}, "--model must be", 0},
-		{"spec and model changes are separate", []string{"apply", path, "--goal", "sess_existing", "--model", "Work Anthropic/claude-test"}, "apply spec and model/thinking changes separately", 0},
+		{"API key model rejected by Cloud", []string{"apply", path, "-m", "Test", "--model", "Work Anthropic/missing"}, "model is unavailable for this connection (HTTP 422)", 1},
+		{"subscription model rejected by Cloud", []string{"apply", path, "-m", "Test", "--model", "My ChatGPT/missing"}, "model is unavailable for this connection (HTTP 422)", 1},
+		{"missing API key or subscription", []string{"apply", path, "-m", "Test", "--model", "Missing/model"}, "No saved API key or subscription matches", 0},
+		{"missing model", []string{"apply", path, "-m", "Test", "--model", "Work Anthropic/"}, "model ID is required", 0},
+		{"invalid syntax", []string{"apply", path, "-m", "Test", "--model", "Work Anthropic"}, "--model must be", 0},
+		{"goal flag is removed", []string{"apply", path, "--goal", "sess_existing", "--model", "Work Anthropic/claude-test"}, "flag provided but not defined: -goal", 0},
 		{"empty context", []string{"config", "--context", ""}, "requires @handle", 0},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -468,7 +477,19 @@ func TestCloudInferenceRejectsLegacyConnectionResponse(t *testing.T) {
 		},
 	})
 	defer server.Close()
-	if _, err := resolveCloudInference(cloud.NewClient(server.URL, "token"), "Work/model"); err == nil || !strings.Contains(err.Error(), "update Cloud") {
+	if _, err := resolveCloudInference(cloud.NewClient(server.URL, "token"), "Work/model"); err == nil || !strings.Contains(err.Error(), "Update Cloud") {
 		t.Fatalf("unsupported Cloud response was accepted: %v", err)
 	}
+}
+
+// exitCode is the exit code of a finished CLI process: 0 when err is nil.
+func exitCode(err error) int {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return exit.ExitCode()
+	}
+	if err != nil {
+		return -1
+	}
+	return 0
 }

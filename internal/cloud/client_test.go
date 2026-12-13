@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/telos-org/telos/internal/config"
 	"github.com/telos-org/telos/internal/sessionapi"
@@ -23,8 +24,8 @@ func TestReadInferenceDefaultsAndDesiredSettings(t *testing.T) {
 		switch r.URL.Path {
 		case "/api/inference/preference":
 			_, _ = w.Write([]byte(`{"selection":{"source":"managed","tier":"max"},"agent_thinking":"high"}`))
-		case "/api/deployments/goal_test/inference":
-			_, _ = w.Write([]byte(`{"selection":{"source":"byok","connection_id":"key_work","model":"example"},"agent_model":"provider/example","agent_thinking":"off","generation":3,"applied":false}`))
+		case "/api/deployments/goal_test":
+			_, _ = w.Write([]byte(`{"id":"goal_test","inference_selection":{"source":"byok","connection_id":"key_work","model":"example"},"agent_model":"provider/example","agent_thinking":"off","inference_generation":3,"inference_applied":false}`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -35,8 +36,8 @@ func TestReadInferenceDefaultsAndDesiredSettings(t *testing.T) {
 	if err != nil || preference.Selection.Tier != "max" || preference.AgentThinking == nil || *preference.AgentThinking != "high" {
 		t.Fatalf("preference = %+v, error = %v", preference, err)
 	}
-	state, err := client.GetDeploymentInference("goal_test")
-	if err != nil || state.Selection == nil || state.Selection.ConnectionID != "key_work" || state.AgentThinking != "off" || state.Applied {
+	state, err := client.GetSession("goal_test")
+	if err != nil || state.InferenceSelection == nil || state.InferenceSelection.ConnectionID != "key_work" || state.AgentThinking != "off" || state.InferenceGeneration == nil || *state.InferenceGeneration != 3 || state.InferenceApplied == nil || *state.InferenceApplied {
 		t.Fatalf("desired inference = %+v, error = %v", state, err)
 	}
 }
@@ -985,5 +986,18 @@ func TestSharedAPIModel(t *testing.T) {
 		if decoded.Runtime != s.Runtime {
 			t.Errorf("runtime round-trip: got %q", decoded.Runtime)
 		}
+	}
+}
+
+func TestExecWaitsPastTheUsualTimeoutForTheCommandsTimeLimit(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(200 * time.Millisecond) // the command runs
+		_, _ = w.Write([]byte(`{"exit_code":0}`))
+	}))
+	defer srv.Close()
+	client := NewClient(srv.URL, "token")
+	client.HTTP.Timeout = 50 * time.Millisecond
+	if _, err := client.Exec("goal_1", []string{"make"}, nil, 2*time.Second); err != nil {
+		t.Fatal(err)
 	}
 }

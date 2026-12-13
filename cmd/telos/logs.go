@@ -92,7 +92,7 @@ func cmdLogs(args []string) {
 			if *jsonOutput && transcriptNotReady(eventsErr) {
 				fmt.Fprintln(
 					os.Stderr,
-					"error: structured events are unavailable for this older Goal; omit --json for readable logs or use --raw for the transcript",
+					"error: Structured events are unavailable for this older Goal. Omit --json for readable logs or use --raw for the transcript.",
 				)
 				os.Exit(1)
 			}
@@ -217,10 +217,10 @@ func expandCloudLogs(control *cloud.Client, sessionID string, initial *cloud.Ses
 	fullHistory := false
 	for {
 		if page.Cursors != nil && page.Cursors.SessionKnown && page.Cursors.Session == nil {
-			return combined, errors.New("the runtime could not be reached; earlier activity may still be available")
+			return combined, errors.New("The runtime could not be reached. Earlier activity may still be available.")
 		}
 		if cloudLogSessionChanged(initial, page) {
-			return combined, errors.New("the Goal restarted while loading earlier activity; run telos logs again to view its new activity")
+			return combined, errors.New("The Goal restarted while loading earlier activity. Run telos logs again to see its new activity.")
 		}
 		if fullHistory {
 			return page.Events, nil

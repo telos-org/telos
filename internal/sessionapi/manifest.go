@@ -41,6 +41,55 @@ type Manifest struct {
 	// operator (Cloud). Agents stop while either holds them; see OnHold.
 	Issue  *Issue `json:"issue,omitempty"`
 	Paused bool   `json:"paused,omitempty"`
+	// Intervention is a person's pause, open from a Pause with a message
+	// until Resume hands off to the agents. It holds the agents on its own,
+	// so lifting Paused never ends it.
+	Intervention *Intervention `json:"intervention,omitempty"`
+	// UncleanStop is the last epoch whose worker died before it stopped its
+	// agents; see stoppedUncleanly.
+	UncleanStop *UncleanStop `json:"unclean_stop,omitempty"`
+}
+
+// UncleanStop names an epoch whose worker died before it stopped its agents,
+// and the boot of the machine it ran in: until that machine restarts, a
+// program the agents started may still be writing the workspace.
+type UncleanStop struct {
+	Epoch int    `json:"epoch"`
+	Boot  string `json:"boot,omitempty"`
+}
+
+// RecordUncleanStop records that the open epoch's worker died before it
+// stopped its agents. A worker that takes over the epoch calls it, so its own
+// clean finish cannot hide that.
+func (m *Manifest) RecordUncleanStop(open *Epoch) {
+	stop := &UncleanStop{Epoch: open.ID}
+	if open.Runner != nil {
+		stop.Boot = open.Runner.Boot
+	}
+	m.UncleanStop = stop
+}
+
+// Intervention is one pause window. PauseID is Cloud's name for it.
+// Log is its exec.jsonl, beside the evidence of the spec it opened on.
+type Intervention struct {
+	PauseID  string        `json:"pause_id"`
+	PausedAt string        `json:"paused_at"`
+	Log      string        `json:"log"`
+	Commands []ExecCommand `json:"commands,omitempty"`
+}
+
+// ExecCommand is a command admitted in an intervention; exec.jsonl holds
+// the command itself. Outcome is empty while it runs, then "completed" or
+// "unknown", once its result is recorded there.
+type ExecCommand struct {
+	ID         string `json:"id"`
+	AdmittedAt string `json:"admitted_at"`
+	Outcome    string `json:"outcome,omitempty"`
+	// Group is the command's process group, and Boot the boot of the machine
+	// it started in, so a telosd that lost the command can still find what
+	// is left of it.
+	Group int    `json:"group,omitempty"`
+	Boot  string `json:"boot,omitempty"`
 }
 
 // IssueStatus says whether an Issue stops agents (blocked) or not (retrying).
@@ -117,9 +166,10 @@ func (i *Issue) Blocked() bool {
 	return i != nil && i.Status == IssueBlocked
 }
 
-// OnHold reports whether agents must stop: a blocked issue or Cloud's hold.
+// OnHold reports whether agents must stop: a blocked issue, Cloud's hold or
+// a person's intervention.
 func (m *Manifest) OnHold() bool {
-	return m != nil && (m.Paused || m.Issue.Blocked())
+	return m != nil && (m.Paused || m.Intervention != nil || m.Issue.Blocked())
 }
 
 type Workspace struct {
@@ -180,6 +230,8 @@ type Runner struct {
 	StartedAt    string  `json:"started_at,omitempty"`
 	FinishedAt   *string `json:"finished_at,omitempty"`
 	Status       string  `json:"status,omitempty"`
+	// Boot is the boot of the machine the runner started in.
+	Boot string `json:"boot,omitempty"`
 }
 
 type ScopedToken struct {

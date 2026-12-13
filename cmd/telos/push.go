@@ -354,7 +354,7 @@ func publicPackagePublishError(err error) error {
 			}
 			if _, parseErr := parsePackageReference(ref); parseErr == nil {
 				return fmt.Errorf(
-					"public package requires %s to be public; change its visibility in Telos before retrying",
+					"A public package requires %s to be public. Change its visibility in Telos and try again.",
 					ref,
 				)
 			}
@@ -371,7 +371,7 @@ func registryPublicationError(err error) error {
 	switch apiErr.Code {
 	case "registry_identity_kind_conflict":
 		return fmt.Errorf(
-			"Registry identity is already used by another artifact kind; choose a different package or skill name: %w",
+			"Another artifact kind already uses this Registry identity. Choose a different package or skill name: %w",
 			err,
 		)
 	case "registry_dependency_not_downloadable":
@@ -381,7 +381,7 @@ func registryPublicationError(err error) error {
 		)
 	case "registry_dependency_digest_mismatch":
 		return fmt.Errorf(
-			"package dependency digest does not match its exact Registry version; rebuild the package lock: %w",
+			"The dependency digest doesn’t match its exact Registry version. Rebuild the package lock: %w",
 			err,
 		)
 	case "registry_dependency_unavailable":
@@ -540,7 +540,7 @@ func pushPackageSkill(
 func privatePublicPackageDependencyError(scope, name string) error {
 	ref := fmt.Sprintf("@%s/%s", scope, name)
 	return fmt.Errorf(
-		"public package requires %s to be public; change its visibility in Telos before retrying",
+		"A public package requires %s to be public. Change its visibility in Telos and try again.",
 		ref,
 	)
 }
@@ -677,7 +677,7 @@ func pushSkillPackageWithVisibility(
 func normalizePackageVersion(raw string) (string, error) {
 	version := strings.TrimSpace(raw)
 	if version == "" {
-		return "", fmt.Errorf("package version is required; set `version: 1.0.0` in SPEC.md frontmatter")
+		return "", fmt.Errorf("Package version is required. Set `version: 1.0.0` in SPEC.md frontmatter.")
 	}
 	if strings.HasPrefix(version, "v") {
 		return "", fmt.Errorf("package version must not start with v: %s", version)

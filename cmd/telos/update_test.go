@@ -68,7 +68,7 @@ func TestCLIUpdateRejectsDevelopmentBuilds(t *testing.T) {
 				if err := os.WriteFile(target, []byte("original"), 0o755); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := updateCLI(target, current, requested, srv.URL, srv.Client()); err == nil || !strings.Contains(err.Error(), "development builds must be rebuilt from source") {
+				if _, err := updateCLI(target, current, requested, srv.URL, srv.Client()); err == nil || !strings.Contains(err.Error(), "Rebuild development builds from source") {
 					t.Fatalf("error = %v", err)
 				}
 				data, err := os.ReadFile(target)
@@ -319,7 +319,7 @@ func TestCLIUpdateRejectsManagedTargets(t *testing.T) {
 			if err := os.WriteFile(target, []byte("managed"), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := cliUpdateTarget(target); err == nil || !strings.Contains(err.Error(), "package-manager") {
+			if _, err := cliUpdateTarget(target); err == nil || !strings.Contains(err.Error(), "package manager") {
 				t.Fatalf("error = %v", err)
 			}
 		})

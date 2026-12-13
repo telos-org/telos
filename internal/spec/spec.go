@@ -111,7 +111,7 @@ func parseEnvFields(raw map[string]interface{}, path, baseDir, body string) (*En
 		return nil, fmt.Errorf("%s: version must be semver like 0.1.0", path)
 	}
 	if strings.TrimSpace(requireStr(raw, "package_version", path)) != "" {
-		return nil, fmt.Errorf("%s: package_version is no longer supported; use version", path)
+		return nil, fmt.Errorf("%s: Use version in place of package_version.", path)
 	}
 	if _, ok := raw["extends"]; ok {
 		return nil, fmt.Errorf("%s: extends is no longer supported", path)

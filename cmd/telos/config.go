@@ -173,7 +173,7 @@ func printConfigReport(report configReport) {
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 	authentication := report.Authentication
 	if authentication == "not configured" || authentication == "invalid" {
-		authentication += "; run `telos login`"
+		authentication += ". Run `telos login`"
 	}
 	fmt.Fprintf(w, "Config file\t%s\nEndpoint\t%s\nAuthentication\t%s\nContext\t%s\n", report.ConfigFile, report.Endpoint, authentication, report.Context)
 	if report.WorkspaceDefault != nil {
@@ -240,7 +240,7 @@ func inferenceSelectionName(selection cloud.InferenceSelection, connections []cl
 
 func configClient(cfg *config.Config) (*cloud.Client, error) {
 	if cfg.AuthToken == "" {
-		return nil, fmt.Errorf("not logged in; run `telos login` first")
+		return nil, fmt.Errorf("Run `telos login` to sign in first.")
 	}
 	endpoint := cfg.APIEndpoint
 	if endpoint == "" {

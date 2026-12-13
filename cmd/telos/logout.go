@@ -25,7 +25,7 @@ func cmdLogout(args []string) {
 		return
 	}
 	if os.Getenv(config.AuthTokenEnv) != "" {
-		fmt.Fprintf(os.Stderr, "warning: %s is set; unset it to fully log out\n", config.AuthTokenEnv)
+		fmt.Fprintf(os.Stderr, "warning: %s is set. Unset it to fully log out.\n", config.AuthTokenEnv)
 	} else if tokenID := cloud.APITokenID(stored.AuthToken); tokenID != "" {
 		endpoint := stored.APIEndpoint
 		if endpoint == "" {

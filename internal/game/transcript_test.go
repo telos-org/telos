@@ -168,7 +168,7 @@ func TestAppendTurnWithError(t *testing.T) {
 	})
 
 	content := ReadTranscript(path)
-	for _, want := range []string{"Turn failed", runnerLogPath, "epoch `7`", "turn `0001-prover`"} {
+	for _, want := range []string{"The turn failed before the agent finished its report", runnerLogPath, "epoch `7`", "turn `0001-prover`"} {
 		if !strings.Contains(content, want) {
 			t.Errorf("failure notice missing %q", want)
 		}

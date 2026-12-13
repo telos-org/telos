@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/telos-org/telos/internal/executor"
@@ -134,6 +135,22 @@ func RunLocalSession(sessionDir string) (*game.PVGResult, error) {
 
 // RunLocalSessionWithExecutor runs a session with an optional custom executor.
 func RunLocalSessionWithExecutor(sessionDir string, exec game.AgentExecutor) (*game.PVGResult, error) {
+	// The run holds the execution lock from before it checks the hold until
+	// its last workspace write, so Exec never overlaps it.
+	execution, err := sessionapi.AcquireExecution(sessionDir)
+	if err != nil {
+		return nil, err
+	}
+	defer execution.Close()
+	// Background services an agent started inherit the file too, so the lock
+	// is released here rather than when they exit. A worker killed outright
+	// cannot release it: Exec then waits for those services to exit, since
+	// telosd cannot tell them from an agent that outlived its worker.
+	defer syscall.Flock(int(execution.Fd()), syscall.LOCK_UN)
+	if root, _ := sessionapi.ReadRootManifest(sessionDir); root.OnHold() {
+		return &game.PVGResult{GameResult: game.GameStopped, Error: "held"}, nil
+	}
+
 	manifest, err := sessionapi.ReadManifest(manifestPath(sessionDir))
 	if err != nil {
 		return nil, fmt.Errorf("read session manifest: %w", err)
@@ -195,13 +212,14 @@ func RunLocalSessionWithExecutor(sessionDir string, exec game.AgentExecutor) (*g
 		if err != nil {
 			fail := &game.PVGResult{GameResult: game.GameFailure, Error: err.Error()}
 			if finishErr := finishEpoch(sessionDir, epochID, fail); finishErr != nil {
-				return nil, fmt.Errorf("%w; also failed to finish epoch: %v", err, finishErr)
+				return nil, fmt.Errorf("%w. Could not finish the epoch: %v", err, finishErr)
 			}
 			return nil, err
 		}
 	}
 
 	if pi, ok := agentExec.(*executor.PiExecutor); ok {
+		pi.Platform.ExtraFiles = []*os.File{execution}
 		agentExec = &sessionInferenceExecutor{PiExecutor: pi, sessionDir: sessionDir}
 	}
 
@@ -278,7 +296,7 @@ func numericMapValue(values map[string]any, key string) int {
 
 func createPiExecutor(workspace string, cfg LocalRunConfig) (*executor.PiExecutor, error) {
 	if _, err := exec.LookPath("pi"); err != nil {
-		return nil, fmt.Errorf("local runs use the pi coding agent, but `pi` is not on your PATH; install it with `npm install -g @earendil-works/pi-coding-agent`, then run `pi` and use `/login` to configure model credentials")
+		return nil, fmt.Errorf("Local runs use the pi coding agent, but `pi` is not on your PATH. Install it with `npm install -g @earendil-works/pi-coding-agent`, then run `pi` and use `/login` to configure model credentials.")
 	}
 	p := platform.NewLocalPlatform(workspace)
 	model := cfg.Model
@@ -298,7 +316,7 @@ func createPiExecutor(workspace string, cfg LocalRunConfig) (*executor.PiExecuto
 func validatePiModel(model string) error {
 	providerName, modelID, ok := strings.Cut(model, "/")
 	if !ok || providerName == "" || modelID == "" {
-		return fmt.Errorf("pi model %q must use <provider>/<model-id>; choose one with `telos run SPEC.md --model <provider>/<model-id>` or set `TELOS_MODEL=<provider>/<model-id>`", model)
+		return fmt.Errorf("pi model %q must use <provider>/<model-id>. Choose one with `telos run SPEC.md --model <provider>/<model-id>` or set `TELOS_MODEL=<provider>/<model-id>`", model)
 	}
 
 	// models.json supplements Pi's built-in catalog and Telos model

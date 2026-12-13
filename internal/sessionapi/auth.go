@@ -44,8 +44,9 @@ const (
 	ActionListSessions      AccessAction = "list_sessions"
 	ActionReadSession       AccessAction = "read_session"
 	ActionStopSession       AccessAction = "stop_session"
-	// ActionPauseSession pauses agents or resumes a blocked goal. Only the
-	// operator may, so an agent's own token can never lift its pause or block.
+	// ActionPauseSession pauses agents, resumes a blocked goal, or runs a
+	// command while a person has paused it. Only the operator may, so an
+	// agent's own token can never lift its pause or block.
 	ActionPauseSession AccessAction = "pause_session"
 )
 

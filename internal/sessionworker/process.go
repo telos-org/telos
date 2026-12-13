@@ -268,7 +268,7 @@ func ResolveTelosd() (string, error) {
 	if configured := os.Getenv("TELOSD_PATH"); configured != "" {
 		path, err := exec.LookPath(configured)
 		if err != nil {
-			return "", fmt.Errorf("TELOSD_PATH does not select an executable telosd: %w; add local execution with `curl -fsSL https://usetelos.ai/install.sh | sh -s -- --with-telosd`", err)
+			return "", fmt.Errorf("TELOSD_PATH points to an unavailable executable: %w. Set TELOSD_PATH to the telosd executable or unset it to use the installed runtime.", err)
 		}
 		return path, nil
 	}
@@ -283,7 +283,7 @@ func ResolveTelosd() (string, error) {
 	if path, err := exec.LookPath("telosd"); err == nil {
 		return path, nil
 	}
-	return "", fmt.Errorf("local execution requires telosd; install the local runtime with `curl -fsSL https://usetelos.ai/install.sh | sh -s -- --with-telosd`, or set TELOSD_PATH to an existing telosd")
+	return "", fmt.Errorf("Local execution requires telosd. Install the local runtime with `curl -fsSL https://usetelos.ai/install.sh | sh -s -- --with-telosd`, or set TELOSD_PATH to an existing telosd")
 }
 
 func StartEpoch(sessionDir string, manifest *sessionapi.Manifest) (int, error) {
@@ -301,6 +301,9 @@ func StartEpochWithRunner(sessionDir string, manifest *sessionapi.Manifest, pid 
 			return ErrSessionStopped
 		}
 		if open := m.OpenEpoch(); open != nil {
+			// This worker holds the execution lock, so the one that opened
+			// the epoch died before it stopped its agents.
+			m.RecordUncleanStop(open)
 			epochID = open.ID
 			return nil
 		}
@@ -330,6 +333,7 @@ func RunnerIdentity(pid int) sessionapi.Runner {
 		PID:       pid,
 		PGID:      pid,
 		StartedAt: time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
+		Boot:      sessionapi.BootID(),
 	}
 }
 

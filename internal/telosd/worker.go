@@ -23,7 +23,7 @@ const holdRecheckInterval = 5 * time.Second
 
 // providerRetryHint leads a provider's own words. Telos keeps retrying, but a
 // key or account only the user controls may be the cause.
-const providerRetryHint = "The model provider returned an error, and Telos keeps retrying. " +
+const providerRetryHint = "Telos is retrying after a model provider error. " +
 	"If this goal uses your own API key or provider account, check it. Provider error: "
 
 func RunSessionWorker(sessionDir string, once bool) (int, error) {
@@ -79,6 +79,13 @@ func runSessionWorker(
 		}
 		desired := manifest.Desired
 		result, err := runSession(sessionDir)
+		if errors.Is(err, sessionapi.ErrExecutionBusy) && !once {
+			// Agents of an earlier run are still stopping; check again soon.
+			if waitForNextCycle(wake, stop, holdRecheckInterval) {
+				return 0, nil
+			}
+			continue
+		}
 		if err == nil && result.GameResult == game.GameStopped && !once {
 			// Agents stopped for a hold, even one lifted since, wait it out like
 			// any hold, so an accepted root keeps its schedule; an operator stop
@@ -116,7 +123,7 @@ func runSessionWorker(
 			continue // the game recorded the block; the next loop waits it out
 		} else if result.GameResult != game.GameSuccess {
 			failures++
-			fmt.Fprintf(os.Stderr, "root session cycle failed: %s; see runner.log\n", result.GameResult)
+			fmt.Fprintf(os.Stderr, "Root session cycle failed (%s). See runner.log.\n", result.GameResult)
 			reason, message := sessionapi.ReasonInternalError, ""
 			if result.ProviderError != "" {
 				reason, message = sessionapi.ReasonInferenceProviderError, providerRetryHint+result.ProviderError

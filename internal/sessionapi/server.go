@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -24,6 +25,7 @@ const maxSessionRequestBytes = 4 << 20
 //	POST /api/sessions/{id}/stop
 //	PUT  /api/sessions/{id}/pause
 //	POST /api/sessions/{id}/resume
+//	POST /api/sessions/{id}/exec
 //	GET  /api/sessions/{id}/transcript
 //	GET  /api/sessions/{id}/events
 //	GET  /api/sessions/{id}/code
@@ -43,6 +45,7 @@ func RegisterRoutes(mux *http.ServeMux, store Store, authorizer Authorizer, runt
 	mux.HandleFunc("POST /api/sessions/{id}/stop", h.stopSession)
 	mux.HandleFunc("PUT /api/sessions/{id}/pause", h.pauseSession)
 	mux.HandleFunc("POST /api/sessions/{id}/resume", h.resumeSession)
+	mux.HandleFunc("POST /api/sessions/{id}/exec", h.execCommand)
 	mux.HandleFunc("GET /api/sessions/{id}/transcript", h.getTranscript)
 	mux.HandleFunc("GET /api/sessions/{id}/events", h.getEvents)
 	mux.HandleFunc("GET /api/sessions/{id}/workspace", h.getWorkspace)
@@ -259,35 +262,80 @@ func (h *handler) pauseSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req SessionPauseRequest
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxSessionRequestBytes))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil || req.Paused == nil {
-		writeError(w, http.StatusBadRequest, `body must be {"paused": true|false}`)
+	if !decodeBody(w, r, &req, false) {
 		return
 	}
-	h.writeRootMutation(w, func() (*Session, error) { return h.store.Pause(id, *req.Paused) })
+	if req.Paused == nil {
+		writeError(w, http.StatusBadRequest, `body must be {"paused": true|false}, with a note when a person pauses`)
+		return
+	}
+	session, err := h.store.Pause(id, *req.Paused, req.Note)
+	writeResult(w, session, err)
 }
 
-// resumeSession clears a block. Turning a pause off is PUT .../pause.
+// resumeSession clears a block and closes a person's pause window. Turning
+// Cloud's pause off is PUT .../pause.
 func (h *handler) resumeSession(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if _, ok := h.authorize(w, r, AccessRequest{Action: ActionPauseSession, SessionID: id}); !ok {
 		return
 	}
-	h.writeRootMutation(w, func() (*Session, error) { return h.store.Resume(id) })
+	var note Note
+	if !decodeBody(w, r, &note, true) {
+		return
+	}
+	session, err := h.store.Resume(id, note)
+	writeResult(w, session, err)
 }
 
-func (h *handler) writeRootMutation(w http.ResponseWriter, mutate func() (*Session, error)) {
-	session, err := mutate()
+// execCommand runs one command while a person has paused the goal. The
+// command stops if its request goes away.
+func (h *handler) execCommand(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, ok := h.authorize(w, r, AccessRequest{Action: ActionPauseSession, SessionID: id}); !ok {
+		return
+	}
+	var req ExecRequest
+	if !decodeBody(w, r, &req, false) {
+		return
+	}
+	resp, err := h.store.Exec(r.Context(), id, req)
+	writeResult(w, resp, err)
+}
+
+// decodeBody reads a JSON body of at most 4 MiB into v, or answers why it
+// cannot. An empty body is allowed only when emptyOK.
+func decodeBody(w http.ResponseWriter, r *http.Request, v any, emptyOK bool) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxSessionRequestBytes))
+	dec.DisallowUnknownFields()
+	err := dec.Decode(v)
+	var tooLarge *http.MaxBytesError
+	switch {
+	case err == nil, emptyOK && errors.Is(err, io.EOF):
+		return true
+	case errors.As(err, &tooLarge):
+		writeError(w, http.StatusRequestEntityTooLarge, "The request is larger than 4 MiB.")
+	default:
+		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+	}
+	return false
+}
+
+// writeResult answers a request with its result or error.
+func writeResult(w http.ResponseWriter, result any, err error) {
 	switch {
 	case errors.Is(err, ErrNotFound):
 		writeError(w, http.StatusNotFound, err.Error())
-	case errors.Is(err, ErrInvalidSession):
+	case errors.Is(err, ErrInvalidSession), errors.Is(err, ErrInvalidRequest):
 		writeError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, ErrConflict):
+		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, ErrTooLarge):
+		writeError(w, http.StatusRequestEntityTooLarge, err.Error())
 	case err != nil:
 		writeError(w, http.StatusInternalServerError, err.Error())
 	default:
-		writeJSON(w, http.StatusOK, session)
+		writeJSON(w, http.StatusOK, result)
 	}
 }
 

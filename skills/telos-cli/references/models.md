@@ -9,15 +9,11 @@ Telos is designed to be flexible and neutral to model choice, and supports the o
 You can select a model from the CLI with `--model <name>/<model-id>`, where `<name>` is `telos` for managed inference or the name you gave your API key or subscription. A default can be set in the [web UI](https://usetelos.ai/workspace?tab=inference). For new Goals, `--thinking` accepts `low`, `medium`, `high`, or `xhigh`.
 
 ```console
-$ telos apply SPEC.md --model telos/max --thinking high
-$ telos apply SPEC.md --model my-anthropic-key/claude-sonnet-5-5
+$ telos apply SPEC.md -m "Use the max tier" --model telos/max --thinking high
+$ telos apply SPEC.md -m "Use my Anthropic key" --model my-anthropic-key/claude-sonnet-5-5
 ```
 
-To change an existing Goal's model or thinking effort, use `--goal` without a spec file:
-
-```console
-$ telos apply --goal goal_c7d2f0a4e8 --model telos/max --thinking high
-```
+These flags can also update an existing Goal without a spec version bump. Only workspace admins can change an existing Goal's model or thinking.
 
 You can switch between managed inference, API keys, and subscriptions by selecting the new connection's name. The change takes effect at the next agent turn.
 
@@ -52,7 +48,7 @@ Many individual developers and small teams already pay for subscriptions like Ch
 In order to see costs per Goal on inference, run either `telos describe` or `telos list --wide`. For example:
 
 ```console
-$ telos describe goal_c7d2f0a4e8
+$ telos describe g_c7d2f0a4e8
 ...
 Service   https://reading-list-c7d2f0a4e8.usetelos.ai
 Cloud     $1.25 (compute $1.00, storage $0.25)
