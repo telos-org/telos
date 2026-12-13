@@ -34,7 +34,7 @@ func TestExecPassesOnTheCommandsOutputAndExitCode(t *testing.T) {
 			args:   []string{"goal_1", "--", "sleep", "600"},
 			status: http.StatusOK,
 			answer: `{"exit_code":143,"timed_out":true}`,
-			stderr: "error: the command was stopped at its time limit of 1m0s\n",
+			stderr: "error: The command was stopped at its time limit of 1m0s.\n",
 			exit:   143,
 		},
 		{
@@ -43,7 +43,7 @@ func TestExecPassesOnTheCommandsOutputAndExitCode(t *testing.T) {
 			status: http.StatusOK,
 			answer: `{"exit_code":0,"stdout_b64":"` + b64([]byte("partial")) + `","stdout_truncated":true}`,
 			stdout: "partial",
-			stderr: "warning: the output was cut at 24 MiB per stream; write it to a file on the Goal and read it in parts\n",
+			stderr: "warning: Output was cut at 24 MiB per stream. Write it to a file on the Goal and read it in parts.\n",
 		},
 		{
 			name:   "refused",
@@ -68,7 +68,7 @@ func TestExecPassesOnTheCommandsOutputAndExitCode(t *testing.T) {
 		{
 			name:   "no command",
 			args:   []string{"goal_1", "ls"},
-			stderr: "error: expected GOAL -- COMMAND", // the usage follows
+			stderr: "error: telos exec takes GOAL -- COMMAND.", // the usage follows
 			exit:   2,
 		},
 	} {

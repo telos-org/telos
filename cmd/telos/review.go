@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 )
 
 func cmdReview(args []string) {
@@ -27,7 +28,7 @@ func cmdReview(args []string) {
 	case *none && !*approved && !*blocked:
 		// --none takes the review back.
 	default:
-		exitUsage("use one of --approved, --blocked, or --none")
+		exitUsage("Use one of --approved, --blocked, or --none.")
 	}
 	var verdict *string
 	if chosen != "" {
@@ -48,8 +49,8 @@ func cmdReview(args []string) {
 		return
 	}
 	if verdict == nil {
-		fmt.Printf("cleared your review of %q\n", reviewed.Title)
+		fmt.Printf("Cleared your review of %q.\n", reviewed.Title)
 		return
 	}
-	fmt.Printf("%s %q\n", *verdict, reviewed.Title)
+	fmt.Printf("%s %q.\n", strings.ToUpper((*verdict)[:1])+(*verdict)[1:], reviewed.Title)
 }

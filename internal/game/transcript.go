@@ -88,7 +88,7 @@ func AppendTurnWithOptions(path string, role string, roleRound int, status strin
 	if role == "verifier" {
 		label = "Evaluation"
 	}
-	body := "_Turn failed; no completed agent report._"
+	body := "_The turn failed before the agent finished its report._"
 	if turnError == "" {
 		body = turnBody(logs, opts.RecordedProgress)
 	} else if opts.RunnerLogPath != "" {

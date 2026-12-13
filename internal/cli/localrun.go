@@ -212,7 +212,7 @@ func RunLocalSessionWithExecutor(sessionDir string, exec game.AgentExecutor) (*g
 		if err != nil {
 			fail := &game.PVGResult{GameResult: game.GameFailure, Error: err.Error()}
 			if finishErr := finishEpoch(sessionDir, epochID, fail); finishErr != nil {
-				return nil, fmt.Errorf("%w; also failed to finish epoch: %v", err, finishErr)
+				return nil, fmt.Errorf("%w. Could not finish the epoch: %v", err, finishErr)
 			}
 			return nil, err
 		}
@@ -246,7 +246,7 @@ func RunLocalSessionWithExecutor(sessionDir string, exec game.AgentExecutor) (*g
 	}
 	if manifest.SessionKind != sessionapi.KindController {
 		if err := cleanupSessionWorkspace(sessionDir, result.WorkspaceCheckpointPath); err != nil {
-			fmt.Fprintf(os.Stderr, "warning: cleanup session workspace: %v\n", err)
+			fmt.Fprintf(os.Stderr, "warning: Couldn't clean up the session workspace: %v\n", err)
 		}
 	}
 
@@ -296,7 +296,7 @@ func numericMapValue(values map[string]any, key string) int {
 
 func createPiExecutor(workspace string, cfg LocalRunConfig) (*executor.PiExecutor, error) {
 	if _, err := exec.LookPath("pi"); err != nil {
-		return nil, fmt.Errorf("local runs use the pi coding agent, but `pi` is not on your PATH; install it with `npm install -g @earendil-works/pi-coding-agent`, then run `pi` and use `/login` to configure model credentials")
+		return nil, fmt.Errorf("Local runs use the pi coding agent, but `pi` is not on your PATH. Install it with `npm install -g @earendil-works/pi-coding-agent`, then run `pi` and use `/login` to configure model credentials.")
 	}
 	p := platform.NewLocalPlatform(workspace)
 	model := cfg.Model
@@ -316,7 +316,7 @@ func createPiExecutor(workspace string, cfg LocalRunConfig) (*executor.PiExecuto
 func validatePiModel(model string) error {
 	providerName, modelID, ok := strings.Cut(model, "/")
 	if !ok || providerName == "" || modelID == "" {
-		return fmt.Errorf("pi model %q must use <provider>/<model-id>; choose one with `telos run SPEC.md --model <provider>/<model-id>` or set `TELOS_MODEL=<provider>/<model-id>`", model)
+		return fmt.Errorf("Model %q isn't in PROVIDER/MODEL_ID form. Choose one with `telos run SPEC.md --model PROVIDER/MODEL_ID`, or set TELOS_MODEL=PROVIDER/MODEL_ID.", model)
 	}
 
 	// models.json supplements Pi's built-in catalog and Telos model
@@ -337,7 +337,7 @@ func newSessionDir(root string) (string, error) {
 			return "", fmt.Errorf("create session dir: %w", err)
 		}
 	}
-	return "", fmt.Errorf("could not allocate local session under %s", root)
+	return "", fmt.Errorf("Couldn't create a local session under %s.", root)
 }
 
 func specDataSHA256(data []byte) string {

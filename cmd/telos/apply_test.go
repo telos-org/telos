@@ -105,7 +105,7 @@ func TestApplyChecksResolvedPackageVersion(t *testing.T) {
 		{name: "identical digest", version: "1.2.3", status: http.StatusOK, previewOperation: "unchanged"},
 		{
 			name: "different digest", version: "1.2.3", status: http.StatusOK,
-			wantError: "package version @telos/demo:1.2.3 already exists; bump version in SPEC.md",
+			wantError: "Package version @telos/demo:1.2.3 already exists. Bump the version in SPEC.md",
 		},
 		{
 			name: "read denied", version: "1.2.3", status: http.StatusForbidden,
@@ -442,7 +442,7 @@ func TestApplyRejectsGoalPackageNameMismatch(t *testing.T) {
 	defer server.Close()
 	configureDryRunTest(t, server.URL)
 	for _, input := range []string{path, "@telos/other:1.0.0"} {
-		assertApplyRejected(t, input, `cannot change Goal goal_test spec name from "demo" to "other"`)
+		assertApplyRejected(t, input, `SPEC.md names "other", but Goal goal_test is named "demo"`)
 	}
 }
 
@@ -529,7 +529,7 @@ func TestApplyAllowsUnversionedSkillMatchingOlderRegistryVersion(t *testing.T) {
 					}
 					stdout, stderr, err := inferenceCLIProcess(t, args...)
 					if change != "unchanged" {
-						if err == nil || stdout != "" || !strings.Contains(stderr, "bump version in SPEC.md") || writes.Load() != 0 {
+						if err == nil || stdout != "" || !strings.Contains(stderr, "Bump the version in SPEC.md") || writes.Load() != 0 {
 							t.Fatalf("changed inputs: error=%v writes=%d stdout=%s stderr=%s", err, writes.Load(), stdout, stderr)
 						}
 						return
@@ -597,7 +597,7 @@ func TestApplyDoesNotReplaceExplicitSkillVersionsWithExistingLocks(t *testing.T)
 			server := inferenceTestServer(t, handlers)
 			defer server.Close()
 			configureDryRunTest(t, server.URL)
-			assertApplyRejected(t, fixture.path, "bump version in SPEC.md")
+			assertApplyRejected(t, fixture.path, "Bump the version in SPEC.md")
 		})
 	}
 }
@@ -667,7 +667,7 @@ func TestDryRunDiffUsesLocalFilesForUnpublishedSkillVersion(t *testing.T) {
 	conflictServer := inferenceTestServer(t, handlers)
 	defer conflictServer.Close()
 	configureDryRunTest(t, conflictServer.URL)
-	assertApplyRejected(t, fixture.path, "bump version in SKILL.md")
+	assertApplyRejected(t, fixture.path, "Bump the version in SKILL.md")
 }
 
 func TestApplyDiffIsIndependentOfDryRun(t *testing.T) {
@@ -844,12 +844,12 @@ func TestApplyWithUnreadableDeployedBaseline(t *testing.T) {
 			}
 			out, stderr, err = inferenceCLIProcess(t, "apply", ref, "-m", "Test", "--json")
 			if err != nil || updates.Load() != 1 || !strings.Contains(out, `"operation": "updated"`) ||
-				!strings.Contains(stderr, "warning: could not read deployed baseline") {
+				!strings.Contains(stderr, "warning: Could not read the deployed baseline") {
 				t.Fatalf("apply error=%v writes=%d stdout=%s stderr=%s", err, updates.Load(), out, stderr)
 			}
 			out, stderr, err = inferenceCLIProcess(t, "apply", ref, "-m", "Test", "--diff", "--json")
 			if err != nil || updates.Load() != 2 || !strings.Contains(out, "Content diffs are unavailable.") ||
-				!strings.Contains(stderr, "warning: could not read deployed baseline") {
+				!strings.Contains(stderr, "warning: Could not read the deployed baseline") {
 				t.Fatalf("apply diff error=%v writes=%d stdout=%s stderr=%s", err, updates.Load(), out, stderr)
 			}
 		})
@@ -900,7 +900,7 @@ func TestDryRunAndApplyRejectInvalidLaterSkillBeforePublishing(t *testing.T) {
 			args = append(args, "--dry-run")
 		}
 		stdout, stderr, err := inferenceCLIProcess(t, args...)
-		if err == nil || stdout != "" || !strings.Contains(stderr, "must not start with v") {
+		if err == nil || stdout != "" || !strings.Contains(stderr, "can't start with v") {
 			t.Fatalf("dry run %v: error=%v, stdout=%s, stderr=%s", dryRun, err, stdout, stderr)
 		}
 	}
@@ -963,8 +963,8 @@ func TestApplyProposalReportsAnApplyThatDidNotFinish(t *testing.T) {
 		want   string
 	}{
 		{"failed", failed, "error: The Goal's runtime rejected the update.\n"},
-		{"stale", testProposal("stale"), "error: \"Add a weekly digest\" is stale because reading-list changed since it was opened\n" +
-			"To start over: telos pull goal_c7d2f0a4e8, then telos propose SPEC.md -t \"TITLE\"\n"},
+		{"stale", testProposal("stale"), "error: Proposal \"Add a weekly digest\" is stale because reading-list changed after it was opened.\n" +
+			"To start over, run:\n  telos pull goal_c7d2f0a4e8\nThen open a new proposal:\n  telos propose SPEC.md -t \"TITLE\"\n"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			proposalCLITest(t, map[string]http.HandlerFunc{
@@ -986,7 +986,7 @@ func TestApplyProposalShowsWhyCloudRefusedIt(t *testing.T) {
 			"proposal_stale",
 			"\"Add a weekly digest\" is stale because reading-list changed since it was opened",
 			"error: \"Add a weekly digest\" is stale because reading-list changed since it was opened\n" +
-				"To start over: telos pull goal_c7d2f0a4e8, then telos propose SPEC.md -t \"TITLE\"\n",
+				"To start over, run:\n  telos pull goal_c7d2f0a4e8\nThen open a new proposal:\n  telos propose SPEC.md -t \"TITLE\"\n",
 		},
 		{"proposal_blocked", "admin@example.com blocked \"Add a weekly digest\"", "error: admin@example.com blocked \"Add a weekly digest\"\n"},
 		{"approval_required", "\"Add a weekly digest\" needs an owner or admin to approve its latest update", "error: \"Add a weekly digest\" needs an owner or admin to approve its latest update\n"},

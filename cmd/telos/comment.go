@@ -18,19 +18,19 @@ type commentAction struct {
 }
 
 var commentActions = []commentAction{
-	{"reply", "replied to", true, func(control *cloud.Client, id, text string) error {
+	{"reply", "Replied to", true, func(control *cloud.Client, id, text string) error {
 		return control.ReplyToComment(id, text)
 	}},
-	{"edit", "edited", true, func(control *cloud.Client, id, text string) error {
+	{"edit", "Edited", true, func(control *cloud.Client, id, text string) error {
 		return control.EditComment(id, cloud.CommentEdit{Body: &text})
 	}},
-	{"resolve", "resolved", false, func(control *cloud.Client, id, _ string) error {
+	{"resolve", "Resolved", false, func(control *cloud.Client, id, _ string) error {
 		return control.EditComment(id, cloud.CommentEdit{Resolved: new(true)})
 	}},
-	{"reopen", "reopened", false, func(control *cloud.Client, id, _ string) error {
+	{"reopen", "Reopened", false, func(control *cloud.Client, id, _ string) error {
 		return control.EditComment(id, cloud.CommentEdit{Resolved: new(false)})
 	}},
-	{"delete", "deleted", false, func(control *cloud.Client, id, _ string) error {
+	{"delete", "Deleted", false, func(control *cloud.Client, id, _ string) error {
 		return control.DeleteComment(id)
 	}},
 }
@@ -87,36 +87,36 @@ Reply to that comment:
 		requireArgCount(fs, 2, "COMMENT and one of "+commentActionNames())
 		index := slices.IndexFunc(commentActions, func(action commentAction) bool { return action.name == fs.Arg(1) })
 		if index < 0 {
-			exitUsage("unknown action %q; use %s", fs.Arg(1), commentActionNames())
+			exitUsage("Unknown action %q. Use %s.", fs.Arg(1), commentActionNames())
 		}
 		action := commentActions[index]
 		switch {
 		case anchorSet || fieldSet:
-			exitUsage("--file, --line, --old, and --field apply only to a new comment")
+			exitUsage("--file, --line, --old, and --field apply only to a new comment.")
 		case action.needsText && *text == "":
-			exitUsage("%s requires -m TEXT", action.name)
+			exitUsage("%s requires -m TEXT.", action.name)
 		case !action.needsText && flagNamesSet(fs, "m", "message"):
-			exitUsage("%s doesn't take -m", action.name)
+			exitUsage("%s doesn't take -m.", action.name)
 		}
 		if err := action.run(cloudClient(contextOverride), id, *text); err != nil {
 			exitWithError(ruleError(err, ""))
 		}
-		fmt.Printf("%s %s\n", action.receipt, id)
+		fmt.Printf("%s %s.\n", action.receipt, id)
 		return
 	}
 
 	requireArgCount(fs, 1, "one GOAL or PROPOSAL")
 	switch {
 	case *text == "":
-		exitUsage("-m TEXT is required")
+		exitUsage("-m TEXT is required.")
 	case anchorSet && fieldSet:
-		exitUsage("use --file and --line, or --field, not both")
+		exitUsage("Use --file and --line, or --field, not both.")
 	case anchorSet && *line == 0:
-		exitUsage("--file and --old require --line N")
+		exitUsage("--file and --old require --line N.")
 	case !isProposalID(id) && !anchorSet && !fieldSet:
-		exitUsage("a comment on a Goal requires --file and --line, or --field; only proposals take comments on the whole thing")
+		exitUsage("To comment on a Goal, use --file and --line, or --field. Only proposals support comments on the whole proposal.")
 	case !isProposalID(id) && *old:
-		exitUsage("--old applies only to a proposal")
+		exitUsage("--old applies only to a proposal.")
 	}
 	target := commentTarget{line: *line, old: *old, field: *field}
 	if anchorSet {
@@ -126,7 +126,7 @@ Reply to that comment:
 	if err != nil {
 		exitWithError(ruleError(err, ""))
 	}
-	fmt.Printf("commented on %s (%s)\n", location, comment.ID)
+	fmt.Printf("Commented on %s (%s).\n", location, comment.ID)
 }
 
 // createComment comments on a Goal or a proposal and returns what the comment
@@ -320,7 +320,7 @@ func sideLineAnchor(texts fileTexts, file string, line int, old bool) (*cloud.Co
 			return row.mark == '-' && row.old == line
 		})
 		if !removed {
-			return nil, fmt.Errorf("%s line %d isn't a line the proposal removes; --old takes a removed line's number from telos describe", file, line)
+			return nil, fmt.Errorf("%s line %d isn't a line the proposal removes. For --old, use a removed line number from telos describe.", file, line)
 		}
 	}
 	anchor, err := lineAnchor(texts.side(side), file, line)
@@ -336,15 +336,15 @@ func sideLineAnchor(texts fileTexts, file string, line int, old bool) (*cloud.Co
 func lineAnchor(files map[string]string, file string, line int) (*cloud.CommentAnchor, error) {
 	text, ok := files[file]
 	if !ok {
-		return nil, fmt.Errorf("%s isn't there to comment on", file)
+		return nil, fmt.Errorf("%s isn't in the files you can comment on.", file)
 	}
 	lines := strings.Split(text, "\n")
 	if line < 1 || line > len(lines) {
-		return nil, fmt.Errorf("%s has no line %d", file, line)
+		return nil, fmt.Errorf("%s has no line %d.", file, line)
 	}
 	quote := firstRunes(strings.TrimSuffix(lines[line-1], "\r"), maxQuote)
 	if strings.TrimSpace(quote) == "" {
-		return nil, fmt.Errorf("%s line %d is blank; comment on a line with text", file, line)
+		return nil, fmt.Errorf("%s line %d is blank. Comment on a line with text.", file, line)
 	}
 	start := 0
 	for _, before := range lines[:line-1] {

@@ -12,9 +12,10 @@ Instead of deploying a change directly, you can propose it for your team to revi
 
 ```console
 $ telos propose SPEC.md -t "Let readers remove books"
-opened proposal p_3f9a2b7c for reading-list
+Opened proposal p_3f9a2b7c for reading-list.
 View: https://usetelos.ai/…
-To update it: telos propose SPEC.md --onto p_3f9a2b7c -m "MSG"
+To update it, run:
+  telos propose SPEC.md --onto p_3f9a2b7c -m "MESSAGE"
 ```
 
 `telos describe p_3f9a2b7c` shows the proposal's status and reviews. To see its files, run `telos pull p_3f9a2b7c`.
@@ -33,32 +34,32 @@ To comment on a proposal, run `telos comment` with the proposal's ID and `-m`. T
 
 ```console
 $ telos comment p_3f9a2b7c -m "Looks good overall"
-commented on p_3f9a2b7c (c_9b2e6a1d)
+Commented on p_3f9a2b7c (c_9b2e6a1d).
 
 $ telos comment p_3f9a2b7c -m "What does this even mean?" --line 12
-commented on SPEC.md line 12 (c_4d7a1f0e)
+Commented on SPEC.md line 12 (c_4d7a1f0e).
 
 $ telos comment p_3f9a2b7c -m "Every hour seems too often" --field interval
-commented on SPEC.md interval (c_7f3c8e2b)
+Commented on SPEC.md interval (c_7f3c8e2b).
 ```
 
 To act on a comment, run `telos comment` with its ID and `reply`, `edit`, `resolve`, `reopen`, or `delete`. Only comments on a line can be resolved:
 
 ```console
 $ telos comment c_4d7a1f0e reply -m "Ok"
-replied to c_4d7a1f0e
+Replied to c_4d7a1f0e.
 
 $ telos comment c_4d7a1f0e edit -m "What does this line mean?"
-edited c_4d7a1f0e
+Edited c_4d7a1f0e.
 
 $ telos comment c_4d7a1f0e resolve
-resolved c_4d7a1f0e
+Resolved c_4d7a1f0e.
 
 $ telos comment c_4d7a1f0e reopen
-reopened c_4d7a1f0e
+Reopened c_4d7a1f0e.
 
 $ telos comment c_4d7a1f0e delete
-deleted c_4d7a1f0e
+Deleted c_4d7a1f0e.
 ```
 
 ## Update a proposal
@@ -67,13 +68,13 @@ To change a proposal, run `telos propose` with `--onto` and the proposal's ID. P
 
 ```console
 $ telos propose SPEC.md --onto p_3f9a2b7c -m "Only let readers remove books they added"
-updated p_3f9a2b7c
+Updated p_3f9a2b7c.
 
 $ telos propose --onto p_3f9a2b7c -t "Support removing books"
-renamed p_3f9a2b7c to "Support removing books"
+Renamed p_3f9a2b7c to "Support removing books".
 
 $ telos propose --onto p_3f9a2b7c -d "Adds an endpoint for removing books from the list"
-updated p_3f9a2b7c
+Updated p_3f9a2b7c.
 ```
 
 ## Review
@@ -82,7 +83,7 @@ Workspace owners and admins can review the latest update of other members' propo
 
 ```console
 $ telos review p_3f9a2b7c --approved
-approved "Support removing books"
+Approved "Support removing books".
 ```
 
 ## Apply

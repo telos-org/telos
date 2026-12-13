@@ -26,10 +26,10 @@ Find blocked Goals:
 Find open comments on a proposal:
   telos list comments --filter proposal=p_3f9a2b7c,status=open`)
 	filter := fs.String("filter", "", "Filter by status, for example status=blocked. Proposals and comments also accept goal and author. Comments also accept proposal.")
-	limit := fs.Int("limit", 0, "Limit results")
-	wide := fs.Bool("wide", false, "Wide output for Goals")
-	localOnly := fs.Bool("local", false, "Local Goals only")
-	cloudOnly := fs.Bool("cloud", false, "Cloud Goals only")
+	limit := fs.Int("limit", 0, "Maximum number of results")
+	wide := fs.Bool("wide", false, "Show child Goals and more columns")
+	localOnly := fs.Bool("local", false, "Show only local Goals")
+	cloudOnly := fs.Bool("cloud", false, "Show only Cloud Goals")
 	jsonOut := fs.Bool("json", false, "JSON output")
 	contextValue := cloudContextFlag(fs)
 	parseFlags(fs, args)
@@ -42,14 +42,14 @@ Find open comments on a proposal:
 		exitUsage("%v", err)
 	}
 	if kind != "goals" && flagNamesSet(fs, "wide", "local", "cloud") {
-		exitUsage("--wide, --local, and --cloud apply only to Goals")
+		exitUsage("--wide, --local, and --cloud apply only to Goals.")
 	}
 	if *localOnly && *cloudOnly {
-		fmt.Fprintln(os.Stderr, "error: --local and --cloud are mutually exclusive")
+		fmt.Fprintln(os.Stderr, "error: Use --local or --cloud, not both.")
 		os.Exit(2)
 	}
 	if *limit < 0 {
-		fmt.Fprintln(os.Stderr, "error: --limit must be non-negative")
+		fmt.Fprintln(os.Stderr, "error: --limit must be 0 or greater.")
 		os.Exit(2)
 	}
 	contextOverride, err := cloudContextOverride(fs, *contextValue)
@@ -58,7 +58,7 @@ Find open comments on a proposal:
 		os.Exit(2)
 	}
 	if contextOverride != "" && *localOnly {
-		fmt.Fprintln(os.Stderr, "error: --context cannot be used with --local")
+		fmt.Fprintln(os.Stderr, "error: Use --context or --local, not both.")
 		os.Exit(2)
 	}
 	switch kind {
@@ -122,9 +122,9 @@ Find open comments on a proposal:
 	if len(visible) == 0 {
 		switch {
 		case len(candidates) == 0 && len(sessions) > 0:
-			fmt.Println("no top-level Goals (use --wide for child Goals)")
+			fmt.Println("No top-level Goals. Use --wide to include child Goals.")
 		case signedOut && len(sessions) == 0:
-			fmt.Println("Not signed in. Run `telos login` to see your Goals.")
+			fmt.Println("You're not logged in. Run `telos login` to see your Goals.")
 		default:
 			printEmptyGoalList(len(candidates), status)
 		}
@@ -176,7 +176,7 @@ func rootListSessions(limit int) ([]sessionapi.Session, bool, error) {
 func listLocalSessions() []sessionapi.Session {
 	sessions, err := store().List()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "error: list local Goals: %v\n", err)
+		fmt.Fprintf(os.Stderr, "error: Couldn't list local Goals: %v\n", err)
 		os.Exit(1)
 	}
 	return sessions
@@ -205,10 +205,10 @@ func limited[T any](items []T, limit int) []T {
 
 func printEmptyGoalList(beforeFilter int, status string) {
 	if beforeFilter == 0 {
-		fmt.Println("no Goals")
+		fmt.Println("No Goals.")
 		return
 	}
-	fmt.Printf("No Goals match status=%s\n", strings.ReplaceAll(status, ",", ",status="))
+	fmt.Printf("No Goals match status=%s.\n", strings.ReplaceAll(status, ",", ",status="))
 }
 
 // withStatus keeps the items whose status is one of the comma-separated
@@ -378,7 +378,7 @@ var listFilters = map[string][]string{
 func parseListFilter(kind, raw string) (url.Values, error) {
 	keys, ok := listFilters[kind]
 	if !ok {
-		return nil, fmt.Errorf("unknown listing %q; use goals, proposals, or comments", kind)
+		return nil, fmt.Errorf("Unknown listing %q. Use goals, proposals, or comments.", kind)
 	}
 	filters := url.Values{}
 	if strings.TrimSpace(raw) == "" {
@@ -388,10 +388,10 @@ func parseListFilter(kind, raw string) (url.Values, error) {
 		key, value, _ := strings.Cut(pair, "=")
 		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
 		if !slices.Contains(keys, key) {
-			return nil, fmt.Errorf("%s can't be filtered by %q; use %s", kind, key, strings.Join(keys, ", "))
+			return nil, fmt.Errorf("%s can't be filtered by %q. Use %s.", kind, key, strings.Join(keys, ", "))
 		}
 		if value == "" {
-			return nil, fmt.Errorf("--filter %s needs a value, as in %s=VALUE", key, key)
+			return nil, fmt.Errorf("--filter %s needs a value, as in %s=VALUE.", key, key)
 		}
 		switch {
 		case key == "status":
@@ -399,7 +399,7 @@ func parseListFilter(kind, raw string) (url.Values, error) {
 			// repeated status matches any of them.
 			filters.Set(key, strings.Join(append(filters[key], strings.ToLower(value)), ","))
 		case filters.Has(key):
-			return nil, fmt.Errorf("--filter takes %s once", key)
+			return nil, fmt.Errorf("--filter takes %s only once.", key)
 		default:
 			filters.Set(key, value)
 		}
@@ -418,7 +418,7 @@ func listProposals(control *cloud.Client, filters url.Values, limit int, jsonOut
 		return
 	}
 	if len(proposals) == 0 {
-		fmt.Println("no proposals")
+		fmt.Println("No proposals.")
 		return
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
@@ -432,7 +432,7 @@ func listProposals(control *cloud.Client, filters url.Values, limit int, jsonOut
 func listComments(control *cloud.Client, filters url.Values, limit int, jsonOut bool) {
 	proposalID, goalID := filters.Get("proposal"), filters.Get("goal")
 	if proposalID == "" && goalID == "" {
-		exitUsage("telos list comments requires --filter goal=GOAL or --filter proposal=PROPOSAL")
+		exitUsage("telos list comments requires --filter goal=GOAL or --filter proposal=PROPOSAL.")
 	}
 	comments, err := control.ListComments(filters)
 	if err != nil {
@@ -444,7 +444,7 @@ func listComments(control *cloud.Client, filters url.Values, limit int, jsonOut 
 		return
 	}
 	if len(comments) == 0 {
-		fmt.Println("no comments")
+		fmt.Println("No comments.")
 		return
 	}
 	texts, err := commentTexts(control, proposalID, goalID, comments)

@@ -40,7 +40,7 @@ $ telos login
 Opening your browser to approve this login...
 If it doesn't open, visit this link on any device: https://usetelos.ai/cli-auth?code=...
 Waiting for approval...
-logged in to https://api.usetelos.ai as alice@example.com
+Logged in to https://api.usetelos.ai as alice@example.com.
 ```
 
 To validate your signed-in configuration, run:
@@ -73,7 +73,9 @@ name: reading-list
 version: 0.1.0
 ---
 
-# Goal
+# Reading list
+
+## Goal
 
 Run a public service for a shared reading list.
 
@@ -81,7 +83,7 @@ Run a public service for a shared reading list.
 - `GET /books` returns the current list.
 - Books remain available when the application restarts.
 
-# Acceptance
+## Acceptance
 
 - Add a title, restart the application, and confirm that `GET /books` still
   returns it.
@@ -272,7 +274,7 @@ If the Goal has been updated by someone else, you can fetch its current spec wit
 
 ```console
 $ telos pull g_c7d2f0a4e8
-pulled reading-list into ./reading-list/
+Pulled reading-list into ./reading-list/.
 ```
 
 This writes the spec and its skills to a directory named after the Goal. Use `--output <dir>` to override the directory name.
@@ -329,7 +331,7 @@ If you would like to delete your Goal, along with its environment and the code t
 
 ```console
 $ telos delete g_c7d2f0a4e8
-delete requested for reading-list
+Requested deletion of reading-list
 
 Status    stopped
 Goal      g_c7d2f0a4e8
@@ -348,7 +350,7 @@ In terms of precedence, flags override environment variables, and environment va
 
 ```console
 $ telos config --context @acme
-context set to @acme
+Context set to @acme.
 ```
 
 A `--context` flag still overrides it for a single command.

@@ -308,7 +308,7 @@ func TestPVGRecoverableProverFailureContinuesToVerifier(t *testing.T) {
 		t.Fatalf("rounds: got %d", result.Rounds)
 	}
 	transcript := ReadTranscript(state.TranscriptPath)
-	if !strings.Contains(transcript, "Turn failed; no completed agent report") {
+	if !strings.Contains(transcript, "The turn failed before the agent finished its report") {
 		t.Fatalf("transcript should record recoverable turn error:\n%s", transcript)
 	}
 	if !strings.Contains(transcript, state.RunnerLogPath) {

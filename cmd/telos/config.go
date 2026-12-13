@@ -21,13 +21,13 @@ Show the current configuration:
 
 Save a default context for future commands:
   telos config --context @acme`)
-	contextValue := fs.String("context", "", "Save the Cloud context as @handle, organization ID, or personal")
+	contextValue := fs.String("context", "", "Save the Cloud context: @HANDLE, an organization ID, or personal")
 	jsonOut := fs.Bool("json", false, "JSON output")
 	parseFlags(fs, args)
 	requireArgCount(fs, 0, "no positional arguments")
 	if flagNameSet(fs, "context") {
 		if strings.TrimSpace(*contextValue) == "" {
-			fmt.Fprintln(os.Stderr, "error: --context requires @handle, organization ID, or personal")
+			fmt.Fprintln(os.Stderr, "error: --context takes @HANDLE, an organization ID, or personal.")
 			os.Exit(2)
 		}
 		stored, err := config.LoadStoredConfig()
@@ -37,7 +37,7 @@ Save a default context for future commands:
 		}
 		for _, name := range []string{config.APIEndpointEnv, config.AuthTokenEnv} {
 			if os.Getenv(name) != "" {
-				fmt.Fprintf(os.Stderr, "warning: %s is ignored when updating stored context\n", name)
+				fmt.Fprintf(os.Stderr, "warning: %s is ignored when saving the context.\n", name)
 			}
 		}
 		contextName, err := setContext(stored, *contextValue)
@@ -48,7 +48,7 @@ Save a default context for future commands:
 		if *jsonOut {
 			printJSON(map[string]string{"context": contextName})
 		} else {
-			fmt.Printf("context set to %s\n", contextName)
+			fmt.Printf("Context set to %s.\n", contextName)
 		}
 		return
 	}
@@ -92,7 +92,7 @@ func setContext(stored *config.Config, value string) (string, error) {
 		return "", err
 	}
 	if os.Getenv(config.ContextEnv) != "" {
-		fmt.Fprintf(os.Stderr, "warning: %s still overrides the stored context\n", config.ContextEnv)
+		fmt.Fprintf(os.Stderr, "warning: %s is set, so it still overrides the saved context.\n", config.ContextEnv)
 	}
 	return contextName, nil
 }
@@ -179,7 +179,7 @@ func printConfigReport(report configReport) {
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 	authentication := report.Authentication
 	if authentication == "not configured" || authentication == "invalid" {
-		authentication += "; run `telos login`"
+		authentication += " (run `telos login`)"
 	}
 	fmt.Fprintf(w, "Config file\t%s\nEndpoint\t%s\nAuthentication\t%s\nContext\t%s\n", report.ConfigFile, report.Endpoint, authentication, report.Context)
 	if report.WorkspaceDefault != nil {
@@ -246,7 +246,7 @@ func inferenceSelectionName(selection cloud.InferenceSelection, connections []cl
 
 func configClient(cfg *config.Config) (*cloud.Client, error) {
 	if cfg.AuthToken == "" {
-		return nil, fmt.Errorf("not logged in; run `telos login` first")
+		return nil, fmt.Errorf("You're not logged in. Run `telos login` first.")
 	}
 	endpoint := cfg.APIEndpoint
 	if endpoint == "" {
