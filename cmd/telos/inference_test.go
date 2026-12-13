@@ -23,9 +23,6 @@ func TestResolveCloudInference(t *testing.T) {
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
-		if r.Header.Get("X-Telos-Inference-Version") != "2" {
-			t.Error("missing shared discovery version header")
-		}
 		if r.Method != http.MethodGet || r.URL.Path != "/api/inference/connections" {
 			http.NotFound(w, r)
 			return

@@ -840,11 +840,6 @@ func (c *Client) doRawContext(ctx context.Context, method, path string, body []b
 		req.Header.Set("Content-Type", contentType)
 	}
 	req.Header.Set("User-Agent", UserAgent)
-	// TODO(rohangpta): Remove once no control plane reads X-Telos-Inference-Version (true since October 2026).
-	// Temporary discovery negotiation until the Cloud/client cutover.
-	if method == http.MethodGet && path == "/api/inference/connections" {
-		req.Header.Set("X-Telos-Inference-Version", "2")
-	}
 	if c.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Token)
 	}
