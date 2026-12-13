@@ -70,15 +70,12 @@ type SkillRecord struct {
 }
 
 type SessionRecord struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	State   string `json:"state"`
-	Status  string `json:"status,omitempty"`
-	Reason  string `json:"reason,omitempty"`
-	Message string `json:"message,omitempty"`
-	// TODO(jamesdoh0109): Remove once no control plane predates the message rename (true since November 2026).
-	// StatusReason is what Clouds before the rename send instead of Message.
-	StatusReason        string              `json:"status_reason,omitempty"`
+	ID                  string              `json:"id"`
+	Name                string              `json:"name"`
+	State               string              `json:"state"`
+	Status              string              `json:"status,omitempty"`
+	Reason              string              `json:"reason,omitempty"`
+	Message             string              `json:"message,omitempty"`
 	LastRetryAt         string              `json:"last_retry_at,omitempty"`
 	NextRetryAt         string              `json:"next_retry_at,omitempty"`
 	PackageRef          string              `json:"package_ref"`
