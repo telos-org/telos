@@ -54,9 +54,15 @@ type commentTarget struct {
 }
 
 func cmdComment(args []string) {
-	fs := newCommandFlagSet("comment", "telos comment GOAL|PROPOSAL -m TEXT [--file PATH --line N [--old] | --field NAME] [flags]"+
-		"\n       telos comment COMMENT reply|edit -m TEXT [flags]"+
-		"\n       telos comment COMMENT resolve|reopen|delete [flags]")
+	fs := newCommandFlagSet("comment", `telos comment GOAL|PROPOSAL -m TEXT [--file PATH --line N [--old] | --field NAME] [flags]
+       telos comment COMMENT reply|edit -m TEXT [flags]
+       telos comment COMMENT resolve|reopen|delete [flags]
+
+Comment on a specific line:
+  telos comment p_3f9a2b7c --line 12 -m "Which time zone should we use?"
+
+Reply to that comment:
+  telos comment c_4d7a1f0e reply -m "Use the reader's time zone."`)
 	text := fs.String("message", "", "Comment text")
 	fs.StringVar(text, "m", "", "Same as --message")
 	file := fs.String("file", specFile, "File to comment on, with --line")

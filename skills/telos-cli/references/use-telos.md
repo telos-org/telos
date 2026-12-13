@@ -50,18 +50,20 @@ $ telos config
 Config file      ~/.telos/config.yaml
 Endpoint         https://api.usetelos.ai
 Authentication   valid
-Context          personal
 Workspace model  telos/default
 Credits          $50.00
+Contexts
+  * @alice (personal)
+    @engineering
 Inference
   telos  Managed  telos/default, telos/max
 Credentials
   example-api-key
 ```
 
-`telos config` is useful to see the active context, the default workspace model, credits left, configured inference providers (see [Models](models.md) for more), and credentials (see [Credentials](environment.md#credentials) for more).
+A context is the workspace your commands act in. Under `Contexts`, `*` marks the active workspace and `(personal)` identifies your personal workspace. You can select your personal workspace by its handle or by the alias `personal`.
 
-A context is the workspace your commands act in: `personal`, or a team's `@handle`.
+`telos config` also shows the workspace's default model, remaining credits, [inference providers](models.md), and [credentials](environment.md#credentials).
 
 ## Write a spec
 
@@ -143,8 +145,8 @@ For a one-line overview of all running Goals:
 
 ```console
 $ telos list
-ID            NAME          STATUS
-g_c7d2f0a4e8  reading-list  working
+ID            NAME          STATUS   SERVICE
+g_c7d2f0a4e8  reading-list  working  https://reading-list-c7d2f0a4e8.usetelos.ai
 ```
 
 For a description of a specific Goal, run `telos describe g_c7d2f0a4e8`.
@@ -188,8 +190,8 @@ For a blocked or retrying Goal, `telos list` also shows the reason:
 
 ```console
 $ telos list
-ID            NAME          STATUS
-g_c7d2f0a4e8  reading-list  blocked (SPEC_UNSATISFIABLE)
+ID            NAME          STATUS                        SERVICE
+g_c7d2f0a4e8  reading-list  blocked (SPEC_UNSATISFIABLE)  -
 ```
 
 | Reason | Status | Meaning | What to do |

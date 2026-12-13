@@ -62,6 +62,11 @@ func IsSemver(version string) bool {
 	return semverRE.MatchString(strings.TrimSpace(version))
 }
 
+// IsGoalName reports whether name is valid in a Goal spec.
+func IsGoalName(name string) bool {
+	return dnsRE.MatchString(name)
+}
+
 // LoadEnvironment loads and validates a SPEC.md file. Relative `skills` paths
 // resolve against the spec's own directory.
 func LoadEnvironment(specPath string) (*EnvironmentSpec, error) {
@@ -120,7 +125,7 @@ func parseEnvFields(raw map[string]interface{}, path, baseDir, body string) (*En
 	if name == "" {
 		return nil, fmt.Errorf("%s: set name in the frontmatter, such as name: status-page", path)
 	}
-	if !dnsRE.MatchString(name) {
+	if !IsGoalName(name) {
 		return nil, fmt.Errorf("%s: name %q must start with a lowercase letter and use only lowercase letters, digits, and hyphens (63 characters at most)", path, name)
 	}
 	specBody := strings.TrimSpace(body)

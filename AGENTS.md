@@ -32,6 +32,16 @@ not code style.
 - Wrapped errors keep Go's lowercase `context: %w` prefixes, and internal
   invariant errors stay lowercase. These rules cover what a user reads first.
 
+## Compatibility code
+
+Mark compatibility code with one line:
+
+```go
+// TODO(<github-user>): Remove once <condition>.
+```
+
+Find them with `git grep 'TODO(.*): Remove once'`.
+
 ## Do not edit the CLI guide
 
 `skills/telos-cli/` is the Telos CLI guide, rendered at `usetelos.ai/docs`. It

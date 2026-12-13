@@ -20,7 +20,13 @@ import (
 const maxCloudLogTail = 1000
 
 func cmdLogs(args []string) {
-	fs := newCommandFlagSet("logs", "telos logs GOAL [flags]")
+	fs := newCommandFlagSet("logs", `telos logs GOAL_ID|GOAL_NAME [flags]
+
+Show the last 20 activity rows:
+  telos logs reading-list --tail 20
+
+Follow new activity as it happens:
+  telos logs reading-list --follow`)
 	jsonOutput := fs.Bool("json", false, "Print newline-delimited JSON events")
 	raw := fs.Bool("raw", false, "Print the raw transcript or evidence events")
 	tail := fs.Int("tail", defaultLogTail, "Show the most recent N activity rows")
@@ -89,6 +95,7 @@ func cmdLogs(args []string) {
 			}
 		}
 		if eventsErr != nil {
+			// TODO(jamesdoh0109): Remove once no session from before v0.0.13 remains, with legacyTranscriptFallback.
 			if *jsonOutput && transcriptNotReady(eventsErr) {
 				fmt.Fprintln(
 					os.Stderr,
@@ -278,7 +285,11 @@ func expandCloudLogs(control *cloud.Client, sessionID string, initial *cloud.Ses
 			if page == initial && len(page.RawEvents) < min(tail, maxCloudLogTail) {
 				return combined, nil
 			}
-			// Read legacy history once when durable cursors are unavailable.
+			// Without cursors or a position on every event, read the whole
+			// history once. Cloud has sent cursors since July 2026, so only a
+			// positionless event still lands here, such as the status event
+			// Cloud returns when it can't reach the runtime.
+			// TODO(rohangpta): Remove once no control plane omits cursors (true since July 2026): the page.Cursors == nil check.
 			page, err = control.GetSessionLogPage(sessionID, cloud.LogPageQuery{})
 			fullHistory = true
 		} else {
@@ -379,6 +390,10 @@ func printRawJSONLogEvents(out io.Writer, events []json.RawMessage) error {
 	return nil
 }
 
+// legacyTranscriptFallback shows the transcript of a local or in-runtime
+// session that recorded no events, which runtimes before v0.0.13 did not.
+// Cloud Goals read logs through Cloud instead.
+// TODO(jamesdoh0109): Remove once no session from before v0.0.13 remains.
 func legacyTranscriptFallback(
 	sessionID string,
 	events []sessionapi.SessionEvent,
