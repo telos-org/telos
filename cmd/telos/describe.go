@@ -242,6 +242,7 @@ func cloudSessionStatusCell(session cloud.SessionRecord) string {
 }
 
 func cloudSessionDisplayStatus(session cloud.SessionRecord) string {
+	// TODO(rohangpta): Remove once every control plane sends status (Cloud has since August 2026).
 	if session.Status != "" {
 		return session.Status
 	}

@@ -139,6 +139,7 @@ type deploymentLogEventsResponse struct {
 	Cursors *SessionLogCursors `json:"cursors"`
 }
 
+// TODO(jamesdoh0109): Remove once no control plane omits the session cursor (true since July 2026): SessionKnown.
 type SessionLogCursors struct {
 	Runtime      *int64  `json:"rt"`
 	Control      *int64  `json:"cp"`
