@@ -205,10 +205,6 @@ func renderedLogRowFromEvent(event sessionapi.SessionEvent) (renderedLogRow, boo
 		return row, true
 	case "game_end":
 		result := strings.ToLower(eventDataString(event, "game_result"))
-		// TODO(jamesdoh0109): Remove once no session from before the Go runtime (May 2026) remains.
-		if result == "" {
-			result = strings.ToLower(eventDataString(event, "result"))
-		}
 		reason := eventDataString(event, "completion_reason")
 		switch result {
 		case "success":
