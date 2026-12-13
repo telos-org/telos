@@ -88,10 +88,10 @@ func RegistrySkillRefs(specPath string) ([]RegistrySkillRef, error) {
 	}
 	raw, _, ok := ParseFrontmatter(string(data))
 	if !ok {
-		return nil, fmt.Errorf("%s has no valid YAML frontmatter", abs)
+		return nil, fmt.Errorf("%s: start the file with YAML frontmatter between --- lines", abs)
 	}
 	if _, ok := raw["extends"]; ok {
-		return nil, fmt.Errorf("%s: extends is no longer supported", abs)
+		return nil, fmt.Errorf("%s: extends is no longer supported; remove it", abs)
 	}
 
 	seenRefs := map[string]bool{}

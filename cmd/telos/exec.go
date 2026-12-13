@@ -52,7 +52,7 @@ func cmdExec(args []string) {
 	goalID := fs.Arg(0)
 	switch {
 	case fs.NArg() != 1 || len(argv) == 0:
-		execUsageError(fs, "expected GOAL -- COMMAND")
+		execUsageError(fs, "telos exec takes GOAL -- COMMAND.")
 	case isLocalApplyID(goalID):
 		execUsageError(fs, "exec works only for Cloud Goals")
 	case *timeout <= 0 || *timeout > execMaxTimeout:
@@ -90,7 +90,7 @@ func cmdExec(args []string) {
 		execFail(err)
 	}
 	if result.TimedOut {
-		fmt.Fprintf(os.Stderr, "error: the command was stopped at its time limit of %s\n", *timeout)
+		fmt.Fprintf(os.Stderr, "error: The command was stopped at its time limit of %s.\n", *timeout)
 	}
 	if result.StdoutTruncated || result.StderrTruncated {
 		fmt.Fprintln(os.Stderr, "warning: Output was cut at 24 MiB per stream. Write it to a file on the Goal and read it in parts.")

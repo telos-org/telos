@@ -22,12 +22,12 @@ type boolFlag interface {
 func newCommandFlagSet(name, synopsis string) *flag.FlagSet {
 	fs := flag.NewFlagSet(name, flag.ExitOnError)
 	fs.Usage = func() {
-		fmt.Fprintf(fs.Output(), "usage: %s\n", synopsis)
+		fmt.Fprintf(fs.Output(), "Usage: %s\n", synopsis)
 		w := tabwriter.NewWriter(fs.Output(), 0, 4, 2, ' ', 0)
 		hasFlags := false
 		fs.VisitAll(func(option *flag.Flag) {
 			if !hasFlags {
-				fmt.Fprintln(fs.Output(), "\nflags:")
+				fmt.Fprintln(fs.Output(), "\nFlags:")
 				hasFlags = true
 			}
 			name := "--" + option.Name
@@ -54,18 +54,39 @@ func flagValueKind(option *flag.Flag) string {
 	if value, ok := option.Value.(boolFlag); ok && value.IsBoolFlag() {
 		return ""
 	}
-	getter, ok := option.Value.(flag.Getter)
-	if !ok {
-		return "value"
+	if placeholder, ok := flagPlaceholders[option.Name]; ok {
+		return placeholder
 	}
-	switch getter.Get().(type) {
-	case int:
-		return "int"
-	case float64:
-		return "float"
-	default:
-		return "string"
-	}
+	return strings.ToUpper(strings.ReplaceAll(option.Name, "-", "_"))
+}
+
+// flagPlaceholders names the value each flag takes in help, matching the
+// placeholders in command synopses.
+var flagPlaceholders = map[string]string{
+	"context":      "CONTEXT",
+	"d":            "TEXT",
+	"description":  "TEXT",
+	"endpoint":     "URL",
+	"field":        "NAME",
+	"file":         "PATH",
+	"filter":       "KEY=VALUE,...",
+	"limit":        "N",
+	"line":         "N",
+	"m":            "MESSAGE",
+	"max-cost-usd": "USD",
+	"message":      "MESSAGE",
+	"model":        "MODEL",
+	"onto":         "PROPOSAL",
+	"output":       "DIR",
+	"stdin":        "FILE",
+	"t":            "TITLE",
+	"tail":         "N",
+	"thinking":     "LEVEL",
+	"timeout":      "DURATION",
+	"title":        "TITLE",
+	"until":        "N|DURATION",
+	"version":      "VERSION",
+	"workspace":    "DIR",
 }
 
 func visibleFlagDefault(option *flag.Flag) bool {
@@ -83,7 +104,7 @@ func requireArgCount(fs *flag.FlagSet, count int, expected string) {
 	if fs.NArg() == count {
 		return
 	}
-	fmt.Fprintf(fs.Output(), "error: expected %s\n\n", expected)
+	fmt.Fprintf(fs.Output(), "error: telos %s takes %s.\n\n", fs.Name(), expected)
 	fs.Usage()
 	os.Exit(2)
 }
@@ -240,20 +261,20 @@ func untilFlagValue(fs *flag.FlagSet, value string) (untilConfig, error) {
 	}
 	raw := strings.TrimSpace(value)
 	if raw == "" {
-		return untilConfig{}, fmt.Errorf("--until must be positive")
+		return untilConfig{}, fmt.Errorf("--until must be greater than 0.")
 	}
 	if n, err := strconv.Atoi(raw); err == nil {
 		if n <= 0 {
-			return untilConfig{}, fmt.Errorf("--until must be positive")
+			return untilConfig{}, fmt.Errorf("--until must be greater than 0.")
 		}
 		return untilConfig{ReviewCycles: n}, nil
 	}
 	duration, err := time.ParseDuration(raw)
 	if err != nil || duration <= 0 {
-		return untilConfig{}, fmt.Errorf("--until must be a positive review count or duration like 30m")
+		return untilConfig{}, fmt.Errorf("--until takes a number of review cycles or a duration, such as 30m.")
 	}
 	if duration < time.Second {
-		return untilConfig{}, fmt.Errorf("--until duration must be at least 1s")
+		return untilConfig{}, fmt.Errorf("--until must be at least 1s.")
 	}
 	return untilConfig{Seconds: int(duration.Seconds())}, nil
 }
@@ -273,7 +294,7 @@ var thinkingLevels = []string{"low", "medium", "high", "xhigh"}
 func thinkingOption(fs *flag.FlagSet, value string) (string, error) {
 	level := stringOption(fs, "thinking", value, "TELOS_THINKING")
 	if level != "" && !slices.Contains(thinkingLevels, level) {
-		return "", fmt.Errorf("--thinking / TELOS_THINKING must be one of %s (got %q)", strings.Join(thinkingLevels, ", "), level)
+		return "", fmt.Errorf("Thinking level %q isn't valid. Set --thinking or TELOS_THINKING to one of: %s.", level, strings.Join(thinkingLevels, ", "))
 	}
 	return level, nil
 }
@@ -285,7 +306,7 @@ func modelOption(fs *flag.FlagSet, value string) string {
 func positiveFloatOption(fs *flag.FlagSet, name string, value float64, envName string, defaultValue float64) (float64, error) {
 	if flagNameSet(fs, name) {
 		if value <= 0 || math.IsNaN(value) || math.IsInf(value, 0) {
-			return 0, fmt.Errorf("--%s / %s must be finite and positive", name, envName)
+			return 0, fmt.Errorf("--%s (or %s) must be a positive number.", name, envName)
 		}
 		return value, nil
 	}
@@ -295,10 +316,10 @@ func positiveFloatOption(fs *flag.FlagSet, name string, value float64, envName s
 	}
 	parsed, err := strconv.ParseFloat(raw, 64)
 	if err != nil {
-		return 0, fmt.Errorf("--%s / %s must be a number", name, envName)
+		return 0, fmt.Errorf("--%s (or %s) must be a number.", name, envName)
 	}
 	if parsed <= 0 || math.IsNaN(parsed) || math.IsInf(parsed, 0) {
-		return 0, fmt.Errorf("--%s / %s must be finite and positive", name, envName)
+		return 0, fmt.Errorf("--%s (or %s) must be a positive number.", name, envName)
 	}
 	return parsed, nil
 }

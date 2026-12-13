@@ -75,11 +75,11 @@ func TestCommandFlagUsageUsesPublicFlagSyntax(t *testing.T) {
 
 	text := out.String()
 	for _, want := range []string{
-		"usage: telos logs GOAL [flags]",
-		"--context string",
+		"Usage: telos logs GOAL [flags]",
+		"--context CONTEXT",
 		"-q",
 		"--json",
-		"--tail int",
+		"--tail N",
 		"(default 50)",
 	} {
 		if !strings.Contains(text, want) {
@@ -98,7 +98,7 @@ func TestTopLevelUsageMentionsHelpAndVersion(t *testing.T) {
 	usage(&out)
 	text := out.String()
 	for _, want := range []string{
-		"usage: telos <command> [args]",
+		"Usage: telos COMMAND [ARGS]",
 		"--help",
 		"apply INPUT        Apply a spec, package, or proposal",
 		"propose SPEC.md    Open or update a proposal",
@@ -112,9 +112,9 @@ func TestTopLevelUsageMentionsHelpAndVersion(t *testing.T) {
 		"exec GOAL -- CMD   Run a command in a paused Goal's workspace",
 		"pull ID|PACKAGE    Download a Goal, a proposal, or a package",
 		"version            Show version",
-		"update [VERSION]   Update installed Telos components to one release",
+		"update [VERSION]   Update the installed Telos components",
 		"--version",
-		"telos <command> --help",
+		"telos COMMAND --help",
 	} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("usage missing %q:\n%s", want, text)
@@ -129,8 +129,8 @@ func TestPullUsageKeepsFrequentPullAtTopLevel(t *testing.T) {
 	fs.Usage()
 	for _, want := range []string{
 		"telos pull GOAL|PROPOSAL|@context/name:version",
-		"--context string",
-		"--output string",
+		"--context CONTEXT",
+		"--output DIR",
 	} {
 		if !strings.Contains(pullOut.String(), want) {
 			t.Fatalf("pull usage missing %q:\n%s", want, pullOut.String())
@@ -179,7 +179,7 @@ func TestFlagNamesSetUsesExplicitFlagsOnly(t *testing.T) {
 
 func TestValidateCloudSessionContextRejectsLocalSession(t *testing.T) {
 	err := validateCloudSessionContext("local_123", "org_telos")
-	if err == nil || err.Error() != "--context cannot be used with a local Goal" {
+	if err == nil || err.Error() != "--context doesn't apply to local Goals." {
 		t.Fatalf("local update context error = %v", err)
 	}
 	for _, sessionID := range []string{"", "sess_123"} {
@@ -387,7 +387,7 @@ func TestUntilFlagValueRejectsNonPositive(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected --until 0 to fail")
 	}
-	if !strings.Contains(err.Error(), "positive") {
+	if !strings.Contains(err.Error(), "greater than 0") {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
@@ -456,7 +456,7 @@ func TestDescribeAndLogsRequireCloudLogin(t *testing.T) {
 			out, stderr, err := inferenceCLIProcess(t, args...)
 			var exit *exec.ExitError
 			if !errors.As(err, &exit) || exit.ExitCode() != 1 || out != "" ||
-				stderr != "error: Run `telos login` to sign in first.\n" {
+				stderr != "error: You're not logged in. Run `telos login` first.\n" {
 				t.Fatalf("exit = %v, stdout = %q, stderr = %q", err, out, stderr)
 			}
 		})
@@ -483,7 +483,7 @@ func TestSessionCreateRequestRejectsCatalogueSpecID(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected catalogue spec id to fail")
 	}
-	if !strings.Contains(err.Error(), "spec file not found: cal-diy") {
+	if !strings.Contains(err.Error(), "Can't find spec file cal-diy.") {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
@@ -495,7 +495,7 @@ func TestSessionCreateRequestRejectsMissingSpecPath(t *testing.T) {
 			if err == nil {
 				t.Fatal("expected missing local spec path to fail")
 			}
-			if !strings.Contains(err.Error(), "spec file not found") {
+			if !strings.Contains(err.Error(), "Can't find spec file") {
 				t.Fatalf("unexpected error: %v", err)
 			}
 		})
@@ -1617,7 +1617,7 @@ func TestLocalCostBudgetMustBeFiniteAndPositive(t *testing.T) {
 					if err != nil || cfg.MaxCostUSD == nil || *cfg.MaxCostUSD != 1.25 {
 						t.Fatalf("valid budget: config=%+v error=%v", cfg, err)
 					}
-				} else if err == nil || !strings.Contains(err.Error(), "must be finite and positive") {
+				} else if err == nil || !strings.Contains(err.Error(), "must be a positive number.") {
 					t.Fatalf("invalid budget %q: error=%v", input, err)
 				}
 			})

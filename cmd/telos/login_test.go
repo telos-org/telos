@@ -78,7 +78,7 @@ func TestLoginEndpointPrecedence(t *testing.T) {
 			command.Env = append(os.Environ(), "TELOS_TEST_LOGIN_COMMAND=1")
 			out, err := command.CombinedOutput()
 			if source == "saved" {
-				if err != nil || !strings.Contains(string(out), "already logged in to "+server.URL) {
+				if err != nil || !strings.Contains(string(out), "Already logged in to "+server.URL) {
 					t.Fatalf("command err=%v output=%s", err, out)
 				}
 			} else if err == nil || !strings.Contains(string(out), "selected login endpoint") {

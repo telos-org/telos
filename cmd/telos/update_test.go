@@ -68,7 +68,7 @@ func TestCLIUpdateRejectsDevelopmentBuilds(t *testing.T) {
 				if err := os.WriteFile(target, []byte("original"), 0o755); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := updateCLI(target, current, requested, srv.URL, srv.Client()); err == nil || !strings.Contains(err.Error(), "Rebuild development builds from source") {
+				if _, err := updateCLI(target, current, requested, srv.URL, srv.Client()); err == nil || !strings.Contains(err.Error(), "Development builds can't update themselves") {
 					t.Fatalf("error = %v", err)
 				}
 				data, err := os.ReadFile(target)
