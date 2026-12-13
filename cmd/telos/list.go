@@ -20,12 +20,12 @@ import (
 func cmdList(args []string) {
 	fs := newCommandFlagSet("list", `telos list [goals|proposals|comments] [--filter KEY=VALUE,...] [flags]
 
-Find blocked Goals:
-  telos list --filter status=blocked
+Find blocked cloud Goals:
+  telos list --cloud --filter status=blocked
 
 Find open comments on a proposal:
   telos list comments --filter proposal=p_3f9a2b7c,status=open`)
-	filter := fs.String("filter", "", "Filter by status, for example status=blocked. Proposals and comments also accept goal and author. Comments also accept proposal.")
+	filter := fs.String("filter", "", "Filter by status (proposals and comments also accept goal and author, and comments accept proposal)")
 	limit := fs.Int("limit", 0, "Maximum number of results")
 	wide := fs.Bool("wide", false, "Show child Goals and more columns")
 	localOnly := fs.Bool("local", false, "Show only local Goals")
