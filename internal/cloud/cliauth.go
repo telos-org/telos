@@ -104,7 +104,7 @@ func (c *Client) Me() (*MeRecord, error) {
 }
 
 // APITokenID extracts the token id embedded in a telos_pat_<id>.<secret>
-// token, or "" if the token has another shape (legacy shared secrets).
+// token, or "" if the token has another shape, such as Cloud's control secret.
 func APITokenID(token string) string {
 	const prefix = "telos_pat_"
 	if !strings.HasPrefix(token, prefix) {
