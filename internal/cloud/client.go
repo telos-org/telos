@@ -137,29 +137,10 @@ type deploymentLogEventsResponse struct {
 	Cursors *SessionLogCursors `json:"cursors"`
 }
 
-// TODO(jamesdoh0109): Remove once no control plane omits the session cursor (true since July 2026): SessionKnown.
 type SessionLogCursors struct {
-	Runtime      *int64  `json:"rt"`
-	Control      *int64  `json:"cp"`
-	Session      *string `json:"session"`
-	SessionKnown bool    `json:"-"`
-}
-
-func (cursors *SessionLogCursors) UnmarshalJSON(data []byte) error {
-	type cursorFields SessionLogCursors
-	var wire struct {
-		cursorFields
-		Session json.RawMessage `json:"session"`
-	}
-	if err := json.Unmarshal(data, &wire); err != nil {
-		return err
-	}
-	*cursors = SessionLogCursors(wire.cursorFields)
-	cursors.SessionKnown = len(wire.Session) > 0
-	if cursors.SessionKnown {
-		return json.Unmarshal(wire.Session, &cursors.Session)
-	}
-	return nil
+	Runtime *int64  `json:"rt"`
+	Control *int64  `json:"cp"`
+	Session *string `json:"session"`
 }
 
 // SessionLogPage keeps both the normalized events used by the human/JSON

@@ -224,8 +224,7 @@ func expandCloudLogs(control *cloud.Client, sessionID string, initial *cloud.Ses
 	seen := make(map[string]bool)
 	fullHistory := false
 	for {
-		// TODO(jamesdoh0109): Remove once no control plane omits the session cursor (true since July 2026).
-		if page.Cursors != nil && page.Cursors.SessionKnown && page.Cursors.Session == nil {
+		if page.Cursors != nil && page.Cursors.Session == nil {
 			return combined, errors.New("The runtime could not be reached. Earlier activity may still be available.")
 		}
 		if cloudLogSessionChanged(initial, page) {
