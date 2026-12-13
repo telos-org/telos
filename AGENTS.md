@@ -34,18 +34,13 @@ not code style.
 
 ## Compatibility code
 
-Mark code kept for older runtimes, control planes, or stored data with one
-comment line in exactly this form, naming the GitHub user with the most
-context and the condition that lets it go:
+Mark compatibility code with one line:
 
 ```go
 // TODO(jamesdoh0109): Remove once no Goal runs a runtime before v0.2.3.
 ```
 
-List every marker with `git grep -n 'TODO(.*): Remove once'`. Keep the
-marker on one line so that grep finds it. Use TODO, not FIXME, which marks
-code that is wrong now. Goals keep the runtime they started on until they are
-reprovisioned, so code for an older runtime stays while any Goal runs one.
+Find them with `git grep 'TODO(.*): Remove once'`.
 
 ## Do not edit the CLI guide
 
