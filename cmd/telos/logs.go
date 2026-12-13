@@ -282,15 +282,13 @@ func expandCloudLogs(control *cloud.Client, sessionID string, initial *cloud.Ses
 			beforeControl = controlPlane
 		}
 		var err error
-		if page.Cursors == nil || keys == nil {
+		if keys == nil {
 			if page == initial && len(page.RawEvents) < min(tail, maxCloudLogTail) {
 				return combined, nil
 			}
-			// Without cursors or a position on every event, read the whole
-			// history once. Cloud has sent cursors since July 2026, so only a
-			// positionless event still lands here, such as the status event
-			// Cloud returns when it can't reach the runtime.
-			// TODO(rohangpta): Remove once no control plane omits cursors (true since July 2026): the page.Cursors == nil check.
+			// Without a position on every event, read the whole history once,
+			// such as for the status event Cloud returns when it can't reach
+			// the runtime.
 			page, err = control.GetSessionLogPage(sessionID, cloud.LogPageQuery{})
 			fullHistory = true
 		} else {
