@@ -28,7 +28,13 @@ func cmdApply(args []string) {
 func cmdLaunch(command, action string, args []string) {
 	synopsis := fmt.Sprintf("telos %s SPEC.md [flags]", command)
 	if command == "apply" {
-		synopsis = "telos apply SPEC.md|PACKAGE|PROPOSAL [flags]"
+		synopsis = `telos apply SPEC.md|PACKAGE|PROPOSAL [flags]
+
+Preview changes:
+  telos apply SPEC.md --dry-run --diff
+
+Apply changes:
+  telos apply SPEC.md -m "Add weekly digest"`
 	}
 	fs := newCommandFlagSet(command, synopsis)
 	workspaceValue := ""
@@ -44,10 +50,10 @@ func cmdLaunch(command, action string, args []string) {
 	message := &messageValue
 	if command == "apply" {
 		force = fs.Bool("force", false, "Deploy even if the current revision hasn't been snapshotted")
-		message = fs.String("message", "", "Revision message (required)")
+		message = fs.String("message", "", "Revision message, required when deploying a spec or package")
 		fs.StringVar(message, "m", "", "Same as --message")
 		dryRun = fs.Bool("dry-run", false, "Preview a spec or package without publishing or changing a Goal")
-		includeDiff = fs.Bool("diff", false, "Show spec and skill file diffs for a spec or package")
+		includeDiff = fs.Bool("diff", false, "Show spec and skill file diffs during deployment. Add --dry-run to preview only.")
 	}
 	modelHelp := "PROVIDER/MODEL_ID, for example openai-codex/gpt-5.5 (default $TELOS_MODEL)"
 	thinkingHelp := "Thinking effort: low, medium, high, or xhigh (default $TELOS_THINKING, then high)"

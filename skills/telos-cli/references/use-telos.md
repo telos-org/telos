@@ -143,8 +143,8 @@ For a one-line overview of all running Goals:
 
 ```console
 $ telos list
-ID            NAME          STATUS
-g_c7d2f0a4e8  reading-list  working
+ID            NAME          STATUS   SERVICE
+g_c7d2f0a4e8  reading-list  working  https://reading-list-c7d2f0a4e8.usetelos.ai
 ```
 
 For a description of a specific Goal, run `telos describe g_c7d2f0a4e8`.
@@ -188,8 +188,8 @@ For a blocked or retrying Goal, `telos list` also shows the reason:
 
 ```console
 $ telos list
-ID            NAME          STATUS
-g_c7d2f0a4e8  reading-list  blocked (SPEC_UNSATISFIABLE)
+ID            NAME          STATUS                        SERVICE
+g_c7d2f0a4e8  reading-list  blocked (SPEC_UNSATISFIABLE)  -
 ```
 
 | Reason | Status | Meaning | What to do |

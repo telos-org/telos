@@ -101,22 +101,9 @@ func TestCmdListShowsCloudSessionsForConfiguredCloud(t *testing.T) {
 	out := captureStdout(t, func() {
 		cmdList(nil)
 	})
-	for _, want := range []string{
-		"NAME",
-		"STATUS",
-		"ID",
-		"auth",
-		"ready",
-		"sess_123",
-	} {
-		if !strings.Contains(out, want) {
-			t.Fatalf("list output missing %q:\n%s", want, out)
-		}
-	}
-	for _, notWant := range []string{"TARGET", "REVISION", "SERVICE", "PACKAGE", "DASHBOARD"} {
-		if strings.Contains(out, notWant) {
-			t.Fatalf("default list output should omit %q:\n%s", notWant, out)
-		}
+	want := "ID        NAME  STATUS  SERVICE\nsess_123  auth  ready   https://auth.example.com\n"
+	if out != want {
+		t.Fatalf("output = %q, want %q", out, want)
 	}
 
 	wideOut := captureStdout(t, func() {
@@ -1118,8 +1105,28 @@ func TestListGoalsFiltersByStatus(t *testing.T) {
 		}}),
 	})
 	out := captureStdout(t, func() { cmdList([]string{"goals", "--filter", "status=blocked"}) })
-	if want := "ID      NAME   STATUS\ngoal_b  inbox  blocked\n"; out != want {
+	if want := "ID      NAME   STATUS   SERVICE\ngoal_b  inbox  blocked  -\n"; out != want {
 		t.Fatalf("output = %q, want %q", out, want)
+	}
+	out = captureStdout(t, func() { cmdList([]string{"--filter", "status=ready,status=paused"}) })
+	if want := "No Goals match status=ready,status=paused.\n"; out != want {
+		t.Fatalf("output = %q, want %q", out, want)
+	}
+}
+
+func TestLocalListDistinguishesEmptyWorkspaceFromUnmatchedFilter(t *testing.T) {
+	configureLocalOnlyTest(t)
+	t.Setenv("TELOS_SESSION_DIR", t.TempDir())
+	list := func() { cmdList([]string{"--local", "--filter", "status=completed"}) }
+	if out := captureStdout(t, list); out != "No Goals.\n" {
+		t.Fatalf("empty workspace: %q", out)
+	}
+	markdown := "---\nname: reading-list\nversion: 1.0.0\n---\n# Reading List\n"
+	if _, err := store().Create(sessionapi.SessionCreateRequest{SpecMarkdown: &markdown}); err != nil {
+		t.Fatal(err)
+	}
+	if out := captureStdout(t, list); out != "No Goals match status=completed.\n" {
+		t.Fatalf("unmatched filter: %q", out)
 	}
 }
 
