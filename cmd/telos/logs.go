@@ -95,7 +95,7 @@ Follow new activity as it happens:
 			}
 		}
 		if eventsErr != nil {
-			// TODO(jamesdoh0109): Remove once no session from before v0.0.13 remains, with legacyTranscriptFallback.
+			// TODO(jamesdoh0109): Remove once no session from before the Go runtime (May 2026) remains, with legacyTranscriptFallback.
 			if *jsonOutput && transcriptNotReady(eventsErr) {
 				fmt.Fprintln(
 					os.Stderr,
@@ -393,7 +393,7 @@ func printRawJSONLogEvents(out io.Writer, events []json.RawMessage) error {
 // legacyTranscriptFallback shows the transcript of a local or in-runtime
 // session that recorded no events, which runtimes before v0.0.13 did not.
 // Cloud Goals read logs through Cloud instead.
-// TODO(jamesdoh0109): Remove once no session from before v0.0.13 remains.
+// TODO(jamesdoh0109): Remove once no session from before the Go runtime (May 2026) remains.
 func legacyTranscriptFallback(
 	sessionID string,
 	events []sessionapi.SessionEvent,
