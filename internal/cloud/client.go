@@ -76,6 +76,7 @@ type SessionRecord struct {
 	Status  string `json:"status,omitempty"`
 	Reason  string `json:"reason,omitempty"`
 	Message string `json:"message,omitempty"`
+	// TODO(jamesdoh0109): Remove once no control plane predates the message rename (true since November 2026).
 	// StatusReason is what Clouds before the rename send instead of Message.
 	StatusReason        string              `json:"status_reason,omitempty"`
 	LastRetryAt         string              `json:"last_retry_at,omitempty"`
@@ -842,6 +843,7 @@ func (c *Client) doRawContext(ctx context.Context, method, path string, body []b
 		req.Header.Set("Content-Type", contentType)
 	}
 	req.Header.Set("User-Agent", UserAgent)
+	// TODO(rohangpta): Remove once no control plane reads X-Telos-Inference-Version (true since October 2026).
 	// Temporary discovery negotiation until the Cloud/client cutover.
 	if method == http.MethodGet && path == "/api/inference/connections" {
 		req.Header.Set("X-Telos-Inference-Version", "2")

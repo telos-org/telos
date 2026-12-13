@@ -208,6 +208,7 @@ func printCloudSessionDescriptionForContext(
 	if session.Reason != "" {
 		printSummaryField(out, "Reason", session.Reason)
 	}
+	// TODO(jamesdoh0109): Remove once no control plane predates the message rename (true since November 2026).
 	if message := cmp.Or(session.Message, session.StatusReason); message != "" {
 		printSummaryField(out, "Message", message)
 	}
