@@ -32,6 +32,15 @@ not code style.
 - Wrapped errors keep Go's lowercase `context: %w` prefixes, and internal
   invariant errors stay lowercase. These rules cover what a user reads first.
 
+## Compatibility code
+
+Code kept for older runtimes, control planes, or stored data names what it
+serves and when it can go, as a comment beside it that starts "Remove once":
+`// Remove once no Goal runs a runtime before v0.2.3.` Name the release that
+made it unnecessary. Goals keep the runtime they started on until they are
+reprovisioned, so code for an older runtime stays while any Goal still runs
+one. Remove the code in the same change that drops its last consumer.
+
 ## Do not edit the CLI guide
 
 `skills/telos-cli/` is the Telos CLI guide, rendered at `usetelos.ai/docs`. It

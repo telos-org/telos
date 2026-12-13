@@ -89,6 +89,7 @@ func cmdLogs(args []string) {
 			}
 		}
 		if eventsErr != nil {
+			// The sessions legacyTranscriptFallback serves. Remove with it.
 			if *jsonOutput && transcriptNotReady(eventsErr) {
 				fmt.Fprintln(
 					os.Stderr,
@@ -278,7 +279,11 @@ func expandCloudLogs(control *cloud.Client, sessionID string, initial *cloud.Ses
 			if page == initial && len(page.RawEvents) < min(tail, maxCloudLogTail) {
 				return combined, nil
 			}
-			// Read legacy history once when durable cursors are unavailable.
+			// Without cursors or a position on every event, read the whole
+			// history once. Cloud has sent cursors since July 2026, so only a
+			// positionless event still lands here, such as the status event
+			// Cloud returns when it can't reach the runtime. Remove the
+			// page.Cursors == nil check: no control plane omits cursors.
 			page, err = control.GetSessionLogPage(sessionID, cloud.LogPageQuery{})
 			fullHistory = true
 		} else {
@@ -379,6 +384,10 @@ func printRawJSONLogEvents(out io.Writer, events []json.RawMessage) error {
 	return nil
 }
 
+// legacyTranscriptFallback shows the transcript of a local or in-runtime
+// session that recorded no events, which runtimes before v0.0.13 did not.
+// Cloud Goals read logs through Cloud instead. Remove once no session from
+// before v0.0.13 remains.
 func legacyTranscriptFallback(
 	sessionID string,
 	events []sessionapi.SessionEvent,
