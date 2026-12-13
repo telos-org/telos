@@ -52,6 +52,8 @@ func printLogSilence(out io.Writer, events []sessionapi.SessionEvent, now time.T
 	var latest *renderedLogRow
 	for _, event := range events {
 		// Cloud pages leave out agent_complete; local logs still have it.
+		// Runtimes before v0.2.3 wrote agent_suspended.
+		// TODO(jamesdoh0109): Remove once no Goal runs a runtime before v0.2.3: agent_suspended.
 		if event.Event == "game_end" || event.Event == "agent_complete" || event.Event == "agent_suspended" || event.Event == "goal_blocked" {
 			latest = nil
 			continue
@@ -60,8 +62,8 @@ func printLogSilence(out io.Writer, events []sessionapi.SessionEvent, now time.T
 		if !visible {
 			continue
 		}
-		// A later visible status or legacy message supersedes the previous
-		// activity. Hidden technical events do not reset the human timer.
+		// A later visible status or message without an audience (runtimes
+		// before v0.2.0) supersedes the previous activity. Hidden technical events do not reset the human timer.
 		latest = nil
 		if eventDataString(event, "audience") == "user" &&
 			(event.Event == "agent_progress" || event.Event == "round_start") {
@@ -361,7 +363,8 @@ func retryMessage(event sessionapi.SessionEvent) string {
 	if !hasCount || !hasLimit || count < 1 || limit < 0 {
 		return "Retrying."
 	}
-	// Older runtimes also logged the failure that ended the cycle.
+	// Runtimes before v0.2.3 also logged the failure that ended the cycle.
+	// TODO(jamesdoh0109): Remove once no Goal runs a runtime before v0.2.3.
 	if count > limit {
 		return "Retry limit reached."
 	}

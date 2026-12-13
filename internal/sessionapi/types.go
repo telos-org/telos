@@ -358,7 +358,7 @@ type Session struct {
 	CurrentSpecVersion     *int             `json:"current_spec_version,omitempty"`
 	SpecVersions           []map[string]any `json:"spec_versions"`
 	// VisibleEvents reports that GET /api/sessions/{id}/events pages hold only
-	// events a person sees. Older runtimes' pages hold every event.
+	// events a person sees. Pages from runtimes before v0.2.2 hold every event.
 	VisibleEvents bool `json:"visible_events,omitempty"`
 
 	Reconciliation *SessionReconciliation `json:"reconciliation,omitempty"`
