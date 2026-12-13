@@ -12,7 +12,7 @@ import (
 // AddedSkillsEnv lists skills to add to every goal, as a JSON array of
 // "name@sha256:<hex>" entries. A trailing "*" makes the skill a required
 // evaluation rubric, as it does in a spec.
-const AddedSkillsEnv = "TELOS_SKILLS"
+const AddedSkillsEnv = "TELOS_ADDITIONAL_SKILLS"
 
 var (
 	addedSkillNamePattern   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
@@ -65,9 +65,10 @@ func AddedSkillsRoot() (string, error) {
 }
 
 // AddSkills adds the skills listed in AddedSkillsEnv to compiled, as if the
-// spec declared them. A skill the spec also declares keeps the spec's copy.
-// The content hash is unchanged: added skills are pinned outside the goal's
-// package.
+// spec declared them. A skill the spec also declares keeps the spec's copy,
+// unless the added skill is required: then the spec could replace the rubric,
+// so it is an error. The content hash is unchanged: added skills are pinned
+// outside the goal's package.
 func AddSkills(compiled *CompiledEnvironment) error {
 	added, err := AddedSkills()
 	if err != nil || len(added) == 0 {
@@ -87,6 +88,9 @@ func AddSkills(compiled *CompiledEnvironment) error {
 	}
 	for _, entry := range added {
 		skill, declared := byName[entry.Name]
+		if declared && entry.Required {
+			return fmt.Errorf("spec declares skill %q, which every goal gets as a required rubric; remove it from the spec", entry.Name)
+		}
 		if !declared {
 			skill, err = LoadSkill(filepath.Join(root, entry.Name))
 			if err != nil {

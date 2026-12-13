@@ -83,7 +83,7 @@ func TestAddSkillsGradesStarredSkills(t *testing.T) {
 }
 
 func TestAddSkillsKeepsSpecCopy(t *testing.T) {
-	root := setAddedSkills(t, "telos-design@"+testAddedDigest+"*")
+	root := setAddedSkills(t, "telos-design@"+testAddedDigest)
 	writeTestSkill(t, root, "telos-design", "---\nname: telos-design\ndescription: Added copy\n---\nAdded")
 	compiled := compileAddedSkillsSpec(t, "telos-design")
 
@@ -94,8 +94,19 @@ func TestAddSkillsKeepsSpecCopy(t *testing.T) {
 	if len(compiled.Skills) != 1 || compiled.Skills[0].Description != "From the spec" {
 		t.Fatalf("skills = %+v, want only the spec copy", compiled.Skills)
 	}
-	if len(compiled.RequiredVerifierSkills) != 1 || compiled.RequiredVerifierSkills[0] != compiled.Skills[0] {
-		t.Fatalf("required skills = %+v, want the spec copy", compiled.RequiredVerifierSkills)
+	if len(compiled.RequiredVerifierSkills) != 0 {
+		t.Fatalf("required skills = %+v, want none", compiled.RequiredVerifierSkills)
+	}
+}
+
+func TestAddSkillsRejectsSpecCopyOfRequiredSkill(t *testing.T) {
+	root := setAddedSkills(t, "telos-design@"+testAddedDigest+"*")
+	writeTestSkill(t, root, "telos-design", "---\nname: telos-design\ndescription: Added copy\n---\nAdded")
+	compiled := compileAddedSkillsSpec(t, "telos-design")
+
+	err := AddSkills(compiled)
+	if err == nil || !strings.Contains(err.Error(), `spec declares skill "telos-design"`) {
+		t.Fatalf("AddSkills error = %v, want spec conflict", err)
 	}
 }
 
