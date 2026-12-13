@@ -38,7 +38,7 @@ func Run(ctx context.Context, cfg Config, runtime sessionapi.RuntimeIdentity) er
 		return err
 	}
 	materializer := newApplyPackageMaterializer(baseStore.PackageRoot, cfg.Auth.Token)
-	if err := installPlatformSkills(ctx, materializer); err != nil {
+	if err := installAddedSkills(ctx, materializer); err != nil {
 		return err
 	}
 	if err := baseStore.RecoverCommands(); err != nil {

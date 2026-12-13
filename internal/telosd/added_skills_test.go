@@ -13,8 +13,8 @@ import (
 	"github.com/telos-org/telos/internal/spec"
 )
 
-func TestInstallPlatformSkills(t *testing.T) {
-	digest, bundle := platformSkillBundle(t, "\n# Telos Cloud\n")
+func TestInstallAddedSkills(t *testing.T) {
+	digest, bundle := addedSkillBundle(t, "\n# Telos Cloud\n")
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/skills/blobs/"+digest+"/bundle" {
@@ -31,9 +31,9 @@ func TestInstallPlatformSkills(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("TELOS_PACKAGE_BUNDLE_BASE_URL", server.URL+"/api/packages/blobs")
-	t.Setenv(platformSkillsEnv, fmt.Sprintf(`[{"name":"telos-cloud","digest":%q}]`, digest))
+	t.Setenv(spec.AddedSkillsEnv, fmt.Sprintf(`["telos-cloud@%s*"]`, digest))
 	materializer := newApplyPackageMaterializer(t.TempDir(), "runtime-token")
-	if err := installPlatformSkills(context.Background(), materializer); err != nil {
+	if err := installAddedSkills(context.Background(), materializer); err != nil {
 		t.Fatal(err)
 	}
 
@@ -46,7 +46,7 @@ func TestInstallPlatformSkills(t *testing.T) {
 	}
 }
 
-func TestInstallPlatformSkillsReplacesExistingVersion(t *testing.T) {
+func TestInstallAddedSkillReplacesExistingVersion(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	root := filepath.Join(home, ".agents", "skills")
@@ -58,10 +58,10 @@ func TestInstallPlatformSkillsReplacesExistingVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	digest, bundle := platformSkillBundle(t, "")
-	if err := installPlatformSkill(
+	digest, bundle := addedSkillBundle(t, "")
+	if err := installAddedSkill(
 		root,
-		platformSkill{Name: "telos-cloud", Digest: digest},
+		spec.AddedSkill{Name: "telos-cloud", Digest: digest},
 		bundle,
 	); err != nil {
 		t.Fatal(err)
@@ -75,7 +75,7 @@ func TestInstallPlatformSkillsReplacesExistingVersion(t *testing.T) {
 	}
 }
 
-func platformSkillBundle(t *testing.T, body string) (string, []byte) {
+func addedSkillBundle(t *testing.T, body string) (string, []byte) {
 	t.Helper()
 	source := filepath.Join(t.TempDir(), "telos-cloud")
 	if err := os.MkdirAll(source, 0o755); err != nil {
@@ -94,16 +94,4 @@ func platformSkillBundle(t *testing.T, body string) (string, []byte) {
 		t.Fatal(err)
 	}
 	return digest, bundle
-}
-
-func TestConfiguredPlatformSkillsRejectsDuplicateNames(t *testing.T) {
-	digest := "sha256:" + strings.Repeat("a", 64)
-	t.Setenv(platformSkillsEnv, fmt.Sprintf(
-		`[{"name":"telos-cloud","digest":%q},{"name":"telos-cloud","digest":%q}]`,
-		digest,
-		digest,
-	))
-	if _, err := configuredPlatformSkills(); err == nil || !strings.Contains(err.Error(), "duplicate platform skill") {
-		t.Fatalf("configuredPlatformSkills error = %v", err)
-	}
 }
