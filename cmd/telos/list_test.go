@@ -406,7 +406,7 @@ func TestPrintCloudSessionDeleteReceiptUsesSessionSummary(t *testing.T) {
 	printCloudSessionDeleteReceipt(&out, session)
 	text := out.String()
 	for _, want := range []string{
-		"Deleted auth.",
+		"Deleted auth\n",
 		"Status    deleted",
 		"Goal      sess_123",
 	} {
@@ -436,7 +436,7 @@ func TestPrintCloudSessionDeleteReceiptShowsAsyncDeletion(t *testing.T) {
 	printCloudSessionDeleteReceipt(&out, session)
 	text := out.String()
 	for _, want := range []string{
-		"Requested deletion of auth.",
+		"Requested deletion of auth\n",
 		"Status    deleting",
 		"Goal      sess_123",
 	} {
@@ -496,7 +496,7 @@ func TestCmdDeleteDeletesCloudSession(t *testing.T) {
 		t.Fatal("expected cloud session delete request")
 	}
 	for _, want := range []string{
-		"Deleted auth.",
+		"Deleted auth\n",
 		"Status    deleted",
 		"Goal      sess_123",
 	} {
@@ -823,10 +823,10 @@ func TestPrintLocalLaunchIncludesWorkspaceScopedCommands(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	printLocalLaunch(&out, "submitted", session)
+	printLocalLaunch(&out, "Submitted", session)
 	text := out.String()
 	for _, want := range []string{
-		"submitted blackbox",
+		"Submitted blackbox",
 		"Name      blackbox",
 		"Target    local",
 		"Status    active",
@@ -891,7 +891,7 @@ func TestPrintLocalSessionDeleteReceiptUsesSessionSummary(t *testing.T) {
 	printLocalSessionDeleteReceipt(&out, session)
 	text := out.String()
 	for _, want := range []string{
-		"Deleted gitea. Its history is preserved.",
+		"Deleted gitea (history preserved)",
 		"Status    stopped",
 		"Goal      sess_123",
 		"Cost      $1.1907",
@@ -918,7 +918,7 @@ func TestPrintLocalSessionDeleteReceiptUsesSessionIDForUnnamedSession(t *testing
 	printLocalSessionDeleteReceipt(&out, session)
 	text := out.String()
 	for _, want := range []string{
-		"Deleted sess_123. Its history is preserved.",
+		"Deleted sess_123 (history preserved)",
 		"Status    stopped",
 		"Goal      sess_123",
 	} {

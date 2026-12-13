@@ -23,7 +23,9 @@ not code style.
   take no backticks.
 - Never put a period after a URL. End with a colon and the URL, or put the URL
   on its own indented line.
-- Results and empty states are sentences: `Logged out.`, `No Goals.`
+- One-line results and empty states are sentences: `Logged out.`, `No Goals.`
+  A result heading above a summary table is a capitalized phrase without a
+  period: `Created reading-list`, `Pulled @telos/demo:1.0.0`.
 - Use contractions, "log in" (never "sign in"), and "Goal" for Telos Goals.
   Conflicting flags read "Use --json or --raw, not both."
 - SPEC.md diagnostics keep the compiler form `path: lowercase message`.

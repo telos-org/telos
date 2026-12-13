@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 )
 
 func cmdReview(args []string) {
@@ -51,5 +52,5 @@ func cmdReview(args []string) {
 		fmt.Printf("Cleared your review of %q.\n", reviewed.Title)
 		return
 	}
-	fmt.Printf("%s %q\n", *verdict, reviewed.Title)
+	fmt.Printf("%s %q.\n", strings.ToUpper((*verdict)[:1])+(*verdict)[1:], reviewed.Title)
 }

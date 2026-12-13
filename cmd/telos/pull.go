@@ -67,7 +67,7 @@ func pullRegistryPackage(fs *flag.FlagSet, target, output, contextValue string) 
 	if err != nil {
 		exitWithError(err)
 	}
-	printPackageReceipt("pulled", reference.ref, digest, path)
+	printPackageReceipt("Pulled", reference.ref, digest, path)
 }
 
 // pullGoal downloads a Goal's files into output, or a folder named after its

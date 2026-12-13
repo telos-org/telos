@@ -18,19 +18,19 @@ type commentAction struct {
 }
 
 var commentActions = []commentAction{
-	{"reply", "replied to", true, func(control *cloud.Client, id, text string) error {
+	{"reply", "Replied to", true, func(control *cloud.Client, id, text string) error {
 		return control.ReplyToComment(id, text)
 	}},
-	{"edit", "edited", true, func(control *cloud.Client, id, text string) error {
+	{"edit", "Edited", true, func(control *cloud.Client, id, text string) error {
 		return control.EditComment(id, cloud.CommentEdit{Body: &text})
 	}},
-	{"resolve", "resolved", false, func(control *cloud.Client, id, _ string) error {
+	{"resolve", "Resolved", false, func(control *cloud.Client, id, _ string) error {
 		return control.EditComment(id, cloud.CommentEdit{Resolved: new(true)})
 	}},
-	{"reopen", "reopened", false, func(control *cloud.Client, id, _ string) error {
+	{"reopen", "Reopened", false, func(control *cloud.Client, id, _ string) error {
 		return control.EditComment(id, cloud.CommentEdit{Resolved: new(false)})
 	}},
-	{"delete", "deleted", false, func(control *cloud.Client, id, _ string) error {
+	{"delete", "Deleted", false, func(control *cloud.Client, id, _ string) error {
 		return control.DeleteComment(id)
 	}},
 }
@@ -95,7 +95,7 @@ func cmdComment(args []string) {
 		if err := action.run(cloudClient(contextOverride), id, *text); err != nil {
 			exitWithError(ruleError(err, ""))
 		}
-		fmt.Printf("%s %s\n", action.receipt, id)
+		fmt.Printf("%s %s.\n", action.receipt, id)
 		return
 	}
 

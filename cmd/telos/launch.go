@@ -18,11 +18,11 @@ import (
 // -- run ----------------------------------------------------------------------
 
 func cmdRun(args []string) {
-	cmdLaunch("run", "submitted", args)
+	cmdLaunch("run", "Submitted", args)
 }
 
 func cmdApply(args []string) {
-	cmdLaunch("apply", "applied", args)
+	cmdLaunch("apply", "Applied", args)
 }
 
 func cmdLaunch(command, action string, args []string) {

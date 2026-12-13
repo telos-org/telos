@@ -126,9 +126,9 @@ func printCloudSessionDeleteReceiptForContext(
 ) {
 	switch session.State {
 	case "deleted":
-		fmt.Fprintf(out, "Deleted %s.\n\n", session.Name)
+		fmt.Fprintf(out, "Deleted %s\n\n", session.Name)
 	default:
-		fmt.Fprintf(out, "Requested deletion of %s.\n\n", session.Name)
+		fmt.Fprintf(out, "Requested deletion of %s\n\n", session.Name)
 	}
 	printSummaryField(out, "Status", cloudSessionDisplayStatus(session))
 	printSummaryField(out, "Goal", session.ID)
@@ -151,7 +151,7 @@ func closeProposal(id string, jsonOut bool, contextOverride string) {
 }
 
 func printLocalSessionDeleteReceipt(out io.Writer, session sessionapi.Session) {
-	fmt.Fprintf(out, "Deleted %s. Its history is preserved.\n\n", deletedSessionName(session))
+	fmt.Fprintf(out, "Deleted %s (history preserved)\n\n", deletedSessionName(session))
 	row := displayRow(session)
 	printSummaryField(out, "Status", row.Status)
 	printSummaryField(out, "Goal", row.Session)

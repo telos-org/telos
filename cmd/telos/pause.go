@@ -68,5 +68,5 @@ func cmdHold(
 		printJSON(newCloudSessionJSON(session))
 		return
 	}
-	fmt.Printf("%s %s\n", done, session.ID)
+	fmt.Printf("%s %s.\n", done, session.ID)
 }

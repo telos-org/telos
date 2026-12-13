@@ -98,11 +98,11 @@ func TestCommentChangesAThread(t *testing.T) {
 		body  map[string]any
 		want  string
 	}{
-		{[]string{"reply", "-m", "Done."}, "POST /api/comments/c_4d7a1f0e/replies", map[string]any{"body": "Done."}, "replied to c_4d7a1f0e\n"},
-		{[]string{"edit", "-m", "Send it on Fridays."}, "PATCH /api/comments/c_4d7a1f0e", map[string]any{"body": "Send it on Fridays."}, "edited c_4d7a1f0e\n"},
-		{[]string{"resolve"}, "PATCH /api/comments/c_4d7a1f0e", map[string]any{"resolved": true}, "resolved c_4d7a1f0e\n"},
-		{[]string{"reopen"}, "PATCH /api/comments/c_4d7a1f0e", map[string]any{"resolved": false}, "reopened c_4d7a1f0e\n"},
-		{[]string{"delete"}, "DELETE /api/comments/c_4d7a1f0e", nil, "deleted c_4d7a1f0e\n"},
+		{[]string{"reply", "-m", "Done."}, "POST /api/comments/c_4d7a1f0e/replies", map[string]any{"body": "Done."}, "Replied to c_4d7a1f0e.\n"},
+		{[]string{"edit", "-m", "Send it on Fridays."}, "PATCH /api/comments/c_4d7a1f0e", map[string]any{"body": "Send it on Fridays."}, "Edited c_4d7a1f0e.\n"},
+		{[]string{"resolve"}, "PATCH /api/comments/c_4d7a1f0e", map[string]any{"resolved": true}, "Resolved c_4d7a1f0e.\n"},
+		{[]string{"reopen"}, "PATCH /api/comments/c_4d7a1f0e", map[string]any{"resolved": false}, "Reopened c_4d7a1f0e.\n"},
+		{[]string{"delete"}, "DELETE /api/comments/c_4d7a1f0e", nil, "Deleted c_4d7a1f0e.\n"},
 	} {
 		t.Run(tt.args[0], func(t *testing.T) {
 			proposalCLITest(t, map[string]http.HandlerFunc{

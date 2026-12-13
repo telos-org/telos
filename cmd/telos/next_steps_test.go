@@ -69,7 +69,7 @@ func TestPauseAndResumeSendTheirMessageAndReportTheGoal(t *testing.T) {
 	t.Setenv(config.AuthTokenEnv, "token")
 	t.Setenv("TELOS_CONTEXT", "")
 
-	for command, want := range map[string]string{"pause": "Paused goal_1\n", "resume": "Resumed goal_1\n"} {
+	for command, want := range map[string]string{"pause": "Paused goal_1.\n", "resume": "Resumed goal_1.\n"} {
 		if out, stderr, err := inferenceCLIProcess(t, command, "goal_1", "-m", " Fixing the cart "); err != nil || out != want {
 			t.Fatalf("%s: stdout %q, stderr %q, %v", command, out, stderr, err)
 		}

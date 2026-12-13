@@ -12,8 +12,8 @@ func TestReviewRecordsAVerdictOnTheLatestUpdate(t *testing.T) {
 		verdict any
 		want    string
 	}{
-		{"--approved", "approved", "approved \"Add a weekly digest\"\n"},
-		{"--blocked", "blocked", "blocked \"Add a weekly digest\"\n"},
+		{"--approved", "approved", "Approved \"Add a weekly digest\".\n"},
+		{"--blocked", "blocked", "Blocked \"Add a weekly digest\".\n"},
 		{"--none", nil, "Cleared your review of \"Add a weekly digest\".\n"},
 	} {
 		t.Run(tt.flag, func(t *testing.T) {
