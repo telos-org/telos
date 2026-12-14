@@ -30,15 +30,7 @@ Any agent's capability is bounded by the tools it can use. Every Telos Cloud env
 
 ## Networking
 
-Telos follows a strict networking model, with limited ingress and egress by default.
-
-### Ingress
-
-The only entry points into a Goal's environment are:
-
-- the product API or UI, accessed through the managed hostname (`<name>-<id>.usetelos.ai`, where `<id>` is the Goal ID without `g_`, like `reading-list-c7d2f0a4e8.usetelos.ai`)
-
-A Goal's service is private by default. People sign in with Telos and get in if they are members of the Goal's workspace or have its share link. Programs send an access token in the `Telos-Access-Token` header; workspace owners and admins create tokens in the Goal's Dashboard in the web UI. To let anyone in, apply with `--access public`.
+Telos follows a strict networking model, with limited egress by default.
 
 ### Egress
 
