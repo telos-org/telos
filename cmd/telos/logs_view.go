@@ -236,12 +236,15 @@ func renderedLogRowFromEvent(event sessionapi.SessionEvent) (renderedLogRow, boo
 		// TODO(rohangpta): Remove once no Goal holds events from a runtime before v0.2.2: the error fallback.
 		row.Detail = firstNonEmpty(eventDataString(event, "message"), eventDataString(event, "error"))
 		return row, true
+	case "deployment.paused", "deployment.resumed":
+		// Cloud's record of a person's Pause or Resume, with their note.
+		row.Summary = eventDataString(event, "message")
+		row.Detail = eventDataString(event, "note")
+		return row, row.Summary != ""
 	case "external_update":
-		// A person's note to the agents when they paused or resumed the Goal.
+		// TODO(jamesdoh0109): Remove once no Goal holds events from a runtime from v0.2.4 to v0.3.0, which also logged each pause and resume note.
 		if source := eventDataString(event, "source"); source == "pause" || source == "resume" {
-			row.Summary = sentenceCase(source) + " note from " + eventDataString(event, "operator")
-			row.Detail = eventDataString(event, "message")
-			return row, true
+			return renderedLogRow{}, false
 		}
 		row.Summary = firstNonEmpty(eventDataString(event, "message"), "Revision updated")
 		row.Detail = firstNonEmpty(

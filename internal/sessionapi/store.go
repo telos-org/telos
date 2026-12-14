@@ -948,20 +948,17 @@ func (fs *FileStore) Stop(id string) (*Session, error) {
 
 // A person pauses a goal with a message, may run commands in its workspace
 // (exec.go), then resumes it with a message. The agents learn of both from
-// the transcript, where each message is a note; the evidence gets an event
-// for each, which `telos logs` shows. The pause window is the manifest's
-// Intervention. Admitting a command and closing the window both happen under
-// the root manifest's file lock, which every process takes, so a resume note
-// counts every command.
+// the transcript, where each message is a note; Cloud keeps the record
+// people read. The pause window is the manifest's Intervention. Admitting a
+// command and closing the window both happen under the root manifest's file
+// lock, which every process takes, so a resume note counts every command.
 
 // NoteEvent is a person's note for a root session's agents. Where locates the
-// transcript and evidence; Text is the transcript entry after its Source.
+// transcript; Text is the transcript entry after its Source.
 type NoteEvent struct {
-	Where    SpecUpdateEvent
-	Source   string // pause or resume
-	Operator string
-	Message  string
-	Text     string
+	Where  SpecUpdateEvent
+	Source string // pause or resume
+	Text   string
 }
 
 // refusal is a request telosd will not carry out: its kind, such as
@@ -980,14 +977,14 @@ var ErrInvalidRequest = errors.New("invalid request")
 // ErrTooLarge is returned for a request over one of telosd's size limits.
 var ErrTooLarge = errors.New("too large")
 
-// validate checks a note: none, or a message of at most 4,000 characters from
-// an operator. A pause note also names its pause window.
+// validate checks a note: none, or a message of at most 4,000 characters. A
+// pause note also names its pause window.
 func (n Note) validate(pausing bool) error {
 	switch {
-	case n.Message == "" && n.Operator == "" && n.PauseID == "":
+	case n.Message == "" && n.PauseID == "":
 		return nil
-	case strings.TrimSpace(n.Message) == "" || n.Operator == "":
-		return refusal{ErrInvalidRequest, "A note needs both message and operator."}
+	case strings.TrimSpace(n.Message) == "":
+		return refusal{ErrInvalidRequest, "A note needs a message."}
 	case utf8.RuneCountInString(n.Message) > noteMessageMaxRunes:
 		return refusal{ErrInvalidRequest, fmt.Sprintf("The message can be at most %d characters.", noteMessageMaxRunes)}
 	case pausing && n.PauseID == "":
@@ -1097,11 +1094,9 @@ func handoffSummary(in *Intervention) string {
 }
 
 // leaveNote writes a person's note for the agents, through OnNote, as an
-// entry in the transcript and an event in the evidence. If it fails, the
-// caller changes nothing.
+// entry in the transcript. The agents learn what a person did and said, not
+// who they are. If it fails, the caller changes nothing.
 func (fs *FileStore) leaveNote(id string, m *Manifest, source string, note Note, now, extra string) error {
-	// The agents learn what a person did and said, not who they are: the
-	// operator goes only to the evidence, for the people reading it.
 	verb := map[string]string{"pause": "paused", "resume": "resumed"}[source]
 	text := fmt.Sprintf("A person %s the agents at %s: %s", verb, now, strings.TrimSpace(note.Message))
 	if extra != "" {
@@ -1110,7 +1105,7 @@ func (fs *FileStore) leaveNote(id string, m *Manifest, source string, note Note,
 	if fs.OnNote == nil {
 		return nil
 	}
-	event := NoteEvent{Where: specUpdateEvent(id, m, SpecUpdateEvent{}), Source: source, Operator: note.Operator, Message: note.Message, Text: text}
+	event := NoteEvent{Where: specUpdateEvent(id, m, SpecUpdateEvent{}), Source: source, Text: text}
 	if err := fs.OnNote(event); err != nil {
 		return fmt.Errorf("write the %s note: %w", source, err)
 	}

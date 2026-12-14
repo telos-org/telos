@@ -1758,7 +1758,7 @@ func TestExecStaysRefusedAfterAWorkerDiesUntilTheMachineRestarts(t *testing.T) {
 	execution.Close()
 
 	note := func(pauseID string) sessionapi.Note {
-		return sessionapi.Note{Message: "Fixing it by hand.", Operator: "ada", PauseID: pauseID}
+		return sessionapi.Note{Message: "Fixing it by hand.", PauseID: pauseID}
 	}
 	runExec := func(pauseID, commandID string) error {
 		t.Helper()
