@@ -37,6 +37,30 @@ func serveInstallationUpdate(t *testing.T, version string, binary, skill []byte)
 	return server
 }
 
+func TestInstallationPreviewRespectsUpdateLock(t *testing.T) {
+	dir := t.TempDir()
+	lock, err := lockInstallation(dir, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview, err := lockInstallation(dir, true)
+	lock.Close()
+	if err == nil {
+		preview.Close()
+		t.Fatal("preview acquired the lock during an update")
+	}
+
+	preview, err = lockInstallation(dir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer preview.Close()
+	if lock, err := lockInstallation(dir, false); err == nil {
+		lock.Close()
+		t.Fatal("update acquired the lock during a preview")
+	}
+}
+
 func TestInstallationUpdateRepairsCompanionsAtCurrentVersion(t *testing.T) {
 	dir := t.TempDir()
 	skillsDir := t.TempDir()
@@ -58,12 +82,19 @@ func TestInstallationUpdateRepairsCompanionsAtCurrentVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	server := serveInstallationUpdate(t, "v0.1.5", binary, updateTestSkill(t))
-	result, err := updateCLI(target, "v0.1.5", "latest", server.URL, server.Client())
+	preview, err := updateCLI(target, "v0.1.5", "latest", server.URL, server.Client(), true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(result.Components, ",") != "telosd,telos-cli skill" {
-		t.Fatalf("updated components = %v", result.Components)
+	if out := preview.summary("v0.1.5"); out != "Would repair Telos v0.1.5 (telosd, telos-cli skill)." {
+		t.Fatalf("preview = %q", out)
+	}
+	result, err := updateCLI(target, "v0.1.5", "latest", server.URL, server.Client(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := result.summary("v0.1.5"); out != "Repaired Telos v0.1.5 (telosd, telos-cli skill)." {
+		t.Fatalf("repair = %q", out)
 	}
 	after, _ := os.Stat(target)
 	if !os.SameFile(before, after) {
@@ -75,7 +106,7 @@ func TestInstallationUpdateRepairsCompanionsAtCurrentVersion(t *testing.T) {
 	if data, err := os.ReadFile(filepath.Join(dir, "telosd")); err != nil || !bytes.Equal(data, binary) {
 		t.Fatalf("runtime = %q, %v", data, err)
 	}
-	second, err := updateCLI(target, "v0.1.5", "latest", server.URL, server.Client())
+	second, err := updateCLI(target, "v0.1.5", "latest", server.URL, server.Client(), false)
 	if err != nil || len(second.Components) != 0 {
 		t.Fatalf("repeated update = %+v, %v", second, err)
 	}
@@ -112,7 +143,7 @@ func TestInstallationUpdateRemembersSkillDirectoryAndPreservesSymlinks(t *testin
 	}
 	server := serveInstallationUpdate(t, "v0.1.5", []byte("new binary"), updateTestSkill(t))
 	for _, current := range []string{"v0.1.4", "v0.1.5"} {
-		if _, err := updateCLI(target, current, "latest", server.URL, server.Client()); err != nil {
+		if _, err := updateCLI(target, current, "latest", server.URL, server.Client(), false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -137,7 +168,7 @@ func TestInstallationUpdateCloudClientKeepsRuntimeAbsent(t *testing.T) {
 		t.Fatal(err)
 	}
 	server := serveInstallationUpdate(t, "v0.1.5", []byte("new CLI"), updateTestSkill(t))
-	if _, err := updateCLI(target, "v0.1.4", "latest", server.URL, server.Client()); err != nil {
+	if _, err := updateCLI(target, "v0.1.4", "latest", server.URL, server.Client(), false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat(filepath.Join(dir, "telosd")); !os.IsNotExist(err) {
@@ -241,7 +272,7 @@ func TestInstallationUpdateRejectsUnsafeSkillBeforeReplacingAnything(t *testing.
 			archive.Close()
 			gz.Close()
 			server := serveInstallationUpdate(t, "v0.1.5", []byte("replacement"), buffer.Bytes())
-			if _, err := updateCLI(target, "v0.1.4", "latest", server.URL, server.Client()); err == nil {
+			if _, err := updateCLI(target, "v0.1.4", "latest", server.URL, server.Client(), false); err == nil {
 				t.Fatal("accepted unsafe or incomplete skill")
 			}
 			for _, name := range []string{"telos", "telosd"} {
