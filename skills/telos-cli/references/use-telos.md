@@ -128,14 +128,14 @@ Logs      telos logs g_c7d2f0a4e8
 
 The `apply` command returns immediately and starts the Goal in the cloud with a unique ID.
 
-To change the model, thinking effort, or who can open the service, apply the same goal spec with the updated setting:
+To change the model, thinking effort, or who can access the service, apply the same goal spec with the updated setting:
 
 ```console
 $ telos apply SPEC.md -m "Use the max tier" --model telos/max --thinking high
 $ telos apply SPEC.md -m "Open to everyone" --access public
 ```
 
-A Goal's service is private by default. To let anyone open it, apply with `--access public`; to make it private again, apply with `--access private`. Later applies keep the current access unless you pass `--access`. See [Authentication and authorization](environment.md#authentication-and-authorization) for who can get in and how programs send access tokens.
+A Goal's service is private by default. To let anyone open it, apply with `--access public`. To make it private again, apply with `--access private`. See [Authentication and authorization](environment.md#authentication-and-authorization) for who can get in and how programs send access tokens.
 
 If the goal spec and settings are unchanged, `apply` reports `No changes to <name>`.
 
@@ -231,7 +231,7 @@ Inference $3.40 (Telos)
 Costs come in two lines: `Cloud` (compute and storage) and `Inference` (through Telos, your own API key, or a subscription; see [Models](models.md)).
 
 Once ready, open the service and verify that the behavior is as desired.
-In this case, you would exercise `POST /books` and `GET /books` at the service URL to confirm everything is in order. The service is private, so sign in with Telos in the browser, or send an access token from a program (see [Authentication and authorization](environment.md#authentication-and-authorization)).
+In this case, you would exercise `POST /books` and `GET /books` through the service URL to confirm everything is in order.
 
 Congratulations! Your first Goal is live.
 
