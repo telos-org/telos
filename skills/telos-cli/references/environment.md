@@ -93,3 +93,34 @@ A few additional details on this feature:
 - One credential can serve multiple declared hosts.
 - Only owners and admins of a workspace can create, edit, or delete credentials.
 
+## Authentication and authorization
+
+By default, a Goal's service is private. Telos checks who is asking, then whether they are allowed in.
+
+### Authentication
+
+There are two ways to prove who you are.
+
+In a browser, sign in with Telos. Visitors who aren't signed in are sent to sign in, then returned to the page they asked for. A sign-in lasts 8 hours.
+
+From a program (e.g. a script or `curl`), send an access token in the `Telos-Access-Token` header:
+
+```bash
+curl https://reading-list-c7d2f0a4e8.usetelos.ai/books \
+  -H 'Telos-Access-Token: <token>'
+```
+
+Workspace owners and admins can create and revoke tokens in the Goal's dashboard in the web UI.
+
+### Authorization
+
+Once signed in, you can open the service if you are:
+
+- a member of the Goal's workspace, or
+- someone with the Goal's share link.
+
+Anyone else sees a "You don't have access" page in the browser; programs get `403`.
+
+### What the service sees
+
+Telos doesn't tell the service who the visitor is. If the product needs its own users or roles, ask for them in the spec.

@@ -135,7 +135,7 @@ $ telos apply SPEC.md -m "Use the max tier" --model telos/max --thinking high
 $ telos apply SPEC.md -m "Open to everyone" --access public
 ```
 
-A Goal's service is private by default. People sign in with Telos and get in if they are members of the Goal's workspace or have its share link. Programs send an access token in the `Telos-Access-Token` header; workspace owners and admins create tokens in the Goal's Dashboard in the web UI. To let anyone in, apply with `--access public`.
+A Goal's service is private by default. To let anyone open it, apply with `--access public`; to make it private again, apply with `--access private`. Later applies keep the current access unless you pass `--access`. See [Authentication and authorization](environment.md#authentication-and-authorization) for who can get in and how programs send access tokens.
 
 If the goal spec and settings are unchanged, `apply` reports `No changes to <name>`.
 
@@ -231,7 +231,7 @@ Inference $3.40 (Telos)
 Costs come in two lines: `Cloud` (compute and storage) and `Inference` (through Telos, your own API key, or a subscription; see [Models](models.md)).
 
 Once ready, open the service and verify that the behavior is as desired.
-In this case, you would exercise `POST /books` and `GET /books` at the service URL to confirm everything is in order. The service is private, so sign in with Telos in the browser, or send an access token from a program (see [Apply](#apply)).
+In this case, you would exercise `POST /books` and `GET /books` at the service URL to confirm everything is in order. The service is private, so sign in with Telos in the browser, or send an access token from a program (see [Authentication and authorization](environment.md#authentication-and-authorization)).
 
 Congratulations! Your first Goal is live.
 
