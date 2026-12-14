@@ -62,18 +62,18 @@ func cmdUpdate(args []string) {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}
-	fmt.Println(result.summary(Version, *dryRun))
+	fmt.Println(result.summary(Version))
 }
 
-func (result installationUpdate) summary(current string, dryRun bool) string {
+func (result installationUpdate) summary(current string) string {
 	if len(result.Components) == 0 {
 		return fmt.Sprintf("Telos is already up to date (%s).", result.Version)
 	}
 	components := strings.Join(result.Components, ", ")
 	switch {
-	case dryRun && current == result.Version:
+	case result.dryRun && current == result.Version:
 		return fmt.Sprintf("Would repair Telos %s (%s).", current, components)
-	case dryRun:
+	case result.dryRun:
 		return fmt.Sprintf("Would update Telos from %s to %s (%s).", current, result.Version, components)
 	case current == result.Version:
 		return fmt.Sprintf("Repaired Telos %s (%s).", current, components)
@@ -127,7 +127,7 @@ func updateCLI(executable, current, requested, baseURL string, client *http.Clie
 	if !dryRun && current != manifest.Version {
 		fmt.Fprintf(os.Stderr, "Updating Telos from %s to %s...\n", current, manifest.Version)
 	}
-	updater := installationUpdater{
+	updater := releaseUpdater{
 		baseURL: immutableURL,
 		sums:    metadata.String(),
 		client:  client,

@@ -24,7 +24,7 @@ const (
 	installationLockFile   = ".telos-install.lock"
 )
 
-type installationUpdater struct {
+type releaseUpdater struct {
 	baseURL string
 	sums    string
 	client  *http.Client
@@ -34,6 +34,7 @@ type installationUpdater struct {
 type installationUpdate struct {
 	Version    string
 	Components []string
+	dryRun     bool
 }
 
 type releaseReplacement struct {
@@ -66,8 +67,8 @@ func lockInstallation(installDir string, dryRun bool) (*os.File, error) {
 	return lock, nil
 }
 
-func (u installationUpdater) update(target, artifact string, manifest cliReleaseManifest) (installationUpdate, error) {
-	result := installationUpdate{Version: manifest.Version}
+func (u releaseUpdater) update(target, artifact string, manifest cliReleaseManifest) (installationUpdate, error) {
+	result := installationUpdate{Version: manifest.Version, dryRun: u.dryRun}
 	installDir := filepath.Dir(target)
 	lock, err := lockInstallation(installDir, u.dryRun)
 	if err != nil {
@@ -81,17 +82,9 @@ func (u installationUpdater) update(target, artifact string, manifest cliRelease
 	if err != nil {
 		return result, err
 	}
-	skillArtifact := ""
-	for _, skill := range manifest.Skills {
-		if skill.Ref == "@telos/telos-cli:"+strings.TrimPrefix(manifest.Version, "v") {
-			if skill.Artifact != "telos-cli-skill.tar.gz" || skillArtifact != "" {
-				return result, fmt.Errorf("invalid CLI skill artifact in release manifest")
-			}
-			skillArtifact = skill.Artifact
-		}
-	}
-	if skillArtifact == "" {
-		return result, fmt.Errorf("release %s has no matching telos-cli skill", manifest.Version)
+	skillArtifact, err := manifest.skillArtifact()
+	if err != nil {
+		return result, err
 	}
 
 	var replacements []*releaseReplacement
@@ -113,29 +106,10 @@ func (u installationUpdater) update(target, artifact string, manifest cliRelease
 		}
 		return err
 	}
-	runtimePath := filepath.Join(installDir, "telosd")
-	if _, err := os.Lstat(runtimePath); err == nil {
-		runtimeTarget, err := cliUpdateTarget(runtimePath)
-		if err != nil {
-			return result, fmt.Errorf("resolve installed telosd: %w", err)
-		}
-		runtimeArtifact := "telosd-" + strings.TrimPrefix(artifact, "telos-")
-		found := false
-		for _, platform := range manifest.Platforms {
-			if platform.Telos == artifact && platform.Telosd == runtimeArtifact {
-				found = true
-			}
-		}
-		if !found {
-			return result, fmt.Errorf("release %s has no matching telosd artifact", manifest.Version)
-		}
-		if err := add(u.stageBinary("telosd", runtimeTarget, runtimeArtifact)); err != nil {
-			return result, err
-		}
-	} else if !os.IsNotExist(err) {
+
+	if err := add(u.stageRuntime(installDir, artifact, manifest)); err != nil {
 		return result, err
 	}
-
 	if err := add(u.stageSkill(skillTarget, skillArtifact)); err != nil {
 		return result, err
 	}
@@ -160,6 +134,44 @@ func (u installationUpdater) update(target, artifact string, manifest cliRelease
 	return result, nil
 }
 
+func (manifest cliReleaseManifest) skillArtifact() (string, error) {
+	ref := "@telos/telos-cli:" + strings.TrimPrefix(manifest.Version, "v")
+	var artifact string
+	for _, skill := range manifest.Skills {
+		if skill.Ref != ref {
+			continue
+		}
+		if skill.Artifact != "telos-cli-skill.tar.gz" || artifact != "" {
+			return "", fmt.Errorf("invalid CLI skill artifact in release manifest")
+		}
+		artifact = skill.Artifact
+	}
+	if artifact == "" {
+		return "", fmt.Errorf("release %s has no matching telos-cli skill", manifest.Version)
+	}
+	return artifact, nil
+}
+
+func (u releaseUpdater) stageRuntime(installDir, artifact string, manifest cliReleaseManifest) (*releaseReplacement, error) {
+	path := filepath.Join(installDir, "telosd")
+	if _, err := os.Lstat(path); os.IsNotExist(err) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	target, err := cliUpdateTarget(path)
+	if err != nil {
+		return nil, fmt.Errorf("resolve installed telosd: %w", err)
+	}
+	runtimeArtifact := "telosd-" + strings.TrimPrefix(artifact, "telos-")
+	for _, platform := range manifest.Platforms {
+		if platform.Telos == artifact && platform.Telosd == runtimeArtifact {
+			return u.stageBinary("telosd", target, runtimeArtifact)
+		}
+	}
+	return nil, fmt.Errorf("release %s has no matching telosd artifact", manifest.Version)
+}
+
 func installedSkillTarget(installDir string) (string, error) {
 	root := os.Getenv("TELOS_AGENT_SKILLS_DIR")
 	target := ""
@@ -182,7 +194,7 @@ func installedSkillTarget(installDir string) (string, error) {
 	return filepath.Abs(target)
 }
 
-func (u installationUpdater) stageBinary(component, target, artifact string) (*releaseReplacement, error) {
+func (u releaseUpdater) stageBinary(component, target, artifact string) (*releaseReplacement, error) {
 	expected, err := cliReleaseChecksum(u.sums, artifact)
 	if err != nil {
 		return nil, err
@@ -227,7 +239,7 @@ func (u installationUpdater) stageBinary(component, target, artifact string) (*r
 	return replacement, stage.Close()
 }
 
-func (u installationUpdater) stageSkillPath(installDir, skillTarget string) (*releaseReplacement, error) {
+func (u releaseUpdater) stageSkillPath(installDir, skillTarget string) (*releaseReplacement, error) {
 	if u.dryRun {
 		return nil, nil
 	}
@@ -254,7 +266,7 @@ func (u installationUpdater) stageSkillPath(installDir, skillTarget string) (*re
 	return replacement, stage.Close()
 }
 
-func (u installationUpdater) stageSkill(target, artifact string) (*releaseReplacement, error) {
+func (u releaseUpdater) stageSkill(target, artifact string) (*releaseReplacement, error) {
 	if _, err := os.Lstat(target); err == nil {
 		resolved, err := filepath.EvalSymlinks(target)
 		if err != nil {

@@ -86,14 +86,14 @@ func TestInstallationUpdateRepairsCompanionsAtCurrentVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out := preview.summary("v0.1.5", true); out != "Would repair Telos v0.1.5 (telosd, telos-cli skill)." {
+	if out := preview.summary("v0.1.5"); out != "Would repair Telos v0.1.5 (telosd, telos-cli skill)." {
 		t.Fatalf("preview = %q", out)
 	}
 	result, err := updateCLI(target, "v0.1.5", "latest", server.URL, server.Client(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out := result.summary("v0.1.5", false); out != "Repaired Telos v0.1.5 (telosd, telos-cli skill)." {
+	if out := result.summary("v0.1.5"); out != "Repaired Telos v0.1.5 (telosd, telos-cli skill)." {
 		t.Fatalf("repair = %q", out)
 	}
 	after, _ := os.Stat(target)

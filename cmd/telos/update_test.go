@@ -207,7 +207,7 @@ func TestCLIUpdateDryRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out := result.summary("v0.1.4", true); out != "Would update Telos from v0.1.4 to v0.1.5 (telosd, telos-cli skill, telos)." {
+	if out := result.summary("v0.1.4"); out != "Would update Telos from v0.1.4 to v0.1.5 (telosd, telos-cli skill, telos)." {
 		t.Fatalf("preview = %q", out)
 	}
 	after, err := releaseFileTree(dir)
@@ -266,7 +266,7 @@ func TestCLIUpdateNoop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out := preview.summary("v0.1.5", true); out != "Telos is already up to date (v0.1.5)." {
+	if out := preview.summary("v0.1.5"); out != "Telos is already up to date (v0.1.5)." {
 		t.Fatalf("preview = %q", out)
 	}
 	got, err := updateCLI(target, "v0.1.5", "latest", srv.URL, srv.Client(), false)
