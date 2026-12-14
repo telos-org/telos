@@ -53,7 +53,7 @@ func printLogSilence(out io.Writer, events []sessionapi.SessionEvent, now time.T
 	for _, event := range events {
 		// Cloud pages leave out agent_complete; local logs still have it.
 		// Runtimes before v0.2.3 wrote agent_suspended.
-		// TODO(jamesdoh0109): Remove once no Goal runs a runtime before v0.2.3: agent_suspended.
+		// TODO(rohangpta): Remove once no Goal holds events from a runtime from v0.1.4 to v0.2.2: agent_suspended.
 		if event.Event == "game_end" || event.Event == "agent_complete" || event.Event == "agent_suspended" || event.Event == "goal_blocked" {
 			latest = nil
 			continue
@@ -153,6 +153,7 @@ func renderedLogRowFromEvent(event sessionapi.SessionEvent) (renderedLogRow, boo
 			row.Summary = text
 			return row, text != ""
 		}
+		// TODO(jamesdoh0109): Remove once no Goal holds events from a runtime before v0.2.0.
 		// Unmarked historical records retain their original filtering and text.
 		if audience != "" {
 			return renderedLogRow{}, false
@@ -163,6 +164,7 @@ func renderedLogRowFromEvent(event sessionapi.SessionEvent) (renderedLogRow, boo
 		row.Summary, row.Detail = splitLogText(text)
 		return row, true
 	case "agent_complete":
+		// TODO(jamesdoh0109): Remove once no Goal holds events from a runtime before v0.2.0.
 		// New technical turns wait for game_end. Keep historical acceptance rows.
 		status := strings.ToUpper(eventDataString(event, "status"))
 		if audience != "" || status != "CONCEDE" || role != "verifier" {
@@ -171,6 +173,7 @@ func renderedLogRowFromEvent(event sessionapi.SessionEvent) (renderedLogRow, boo
 		row.Summary = "Current revision accepted"
 		return row, true
 	case "agent_failure_recoverable":
+		// TODO(rohangpta): Remove once no Goal holds events from a runtime before v0.2.2: the error fallback.
 		errorText := firstNonEmpty(eventDataString(event, "message"), eventDataString(event, "error"))
 		if errorText == "" {
 			return renderedLogRow{}, false
@@ -183,6 +186,7 @@ func renderedLogRowFromEvent(event sessionapi.SessionEvent) (renderedLogRow, boo
 		row.Summary = "Blocked"
 		row.Detail = eventDataString(event, "message")
 		return row, true
+	// TODO(rohangpta): Remove once no Goal holds events from a runtime from v0.1.4 to v0.2.2.
 	case "agent_suspended":
 		row.Level = "ERROR"
 		row.Summary = "Execution suspended"
@@ -201,9 +205,6 @@ func renderedLogRowFromEvent(event sessionapi.SessionEvent) (renderedLogRow, boo
 		return row, true
 	case "game_end":
 		result := strings.ToLower(eventDataString(event, "game_result"))
-		if result == "" {
-			result = strings.ToLower(eventDataString(event, "result"))
-		}
 		reason := eventDataString(event, "completion_reason")
 		switch result {
 		case "success":
@@ -232,6 +233,7 @@ func renderedLogRowFromEvent(event sessionapi.SessionEvent) (renderedLogRow, boo
 	case "game_error":
 		row.Level = "ERROR"
 		row.Summary = "Execution error"
+		// TODO(rohangpta): Remove once no Goal holds events from a runtime before v0.2.2: the error fallback.
 		row.Detail = firstNonEmpty(eventDataString(event, "message"), eventDataString(event, "error"))
 		return row, true
 	case "external_update":
@@ -364,7 +366,7 @@ func retryMessage(event sessionapi.SessionEvent) string {
 		return "Retrying."
 	}
 	// Runtimes before v0.2.3 also logged the failure that ended the cycle.
-	// TODO(jamesdoh0109): Remove once no Goal runs a runtime before v0.2.3.
+	// TODO(rohangpta): Remove once no Goal holds events from a runtime before v0.2.3.
 	if count > limit {
 		return "Retry limit reached."
 	}

@@ -37,6 +37,7 @@ var ErrConflict = errors.New("conflict")
 var specDirNameRE = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
 
 // Cloud names Goals g_…; Goals created before that keep goal_… or sess_… IDs.
+// TODO(jamesdoh0109): Remove once no Cloud Goal has a goal_ or sess_ ID.
 var cloudSessionIDRE = regexp.MustCompile(`^(?:g|goal|sess)_[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
 
 func PackagePathForDigest(root string, digest string) (string, error) {
@@ -1519,6 +1520,7 @@ func deriveStatus(sessionDir string, m *Manifest) SessionStatus {
 	}
 
 	if open != nil {
+		// TODO(rohangpta): Remove once no session has an open epoch from a runtime before v0.1.0.
 		if open.Runner != nil && open.Runner.InCluster {
 			return StatusRunning
 		}
@@ -2006,6 +2008,7 @@ func (fs *FileStore) ensureStablePreviousSpecPath(sessionDir string, specName st
 	return path, previousRevision, nil
 }
 
+// TODO(rohangpta): Remove once no root Goal's latest spec version was recorded before v0.1.0.
 func (fs *FileStore) snapshotLegacyRevision(sessionDir string, paths revisionPaths, sequence int, specData []byte, packageDigest string) error {
 	metadata := revisionMetadata{
 		Version:        paths.Version,
@@ -2041,6 +2044,7 @@ func (fs *FileStore) snapshotLegacyRevision(sessionDir string, paths revisionPat
 	return writeRevisionMetadata(filepath.Join(paths.RevisionDir, "revision.json"), metadata)
 }
 
+// TODO(rohangpta): Remove once no root Goal's latest spec version was recorded before v0.1.0.
 func writeLegacySpecSnapshot(sessionDir string, sequence int, specData []byte) (string, error) {
 	path := filepath.Join(sessionDir, "snapshots", fmt.Sprintf("spec-version-%d", sequence), "SPEC.md")
 	if existing, err := os.ReadFile(path); err == nil {
@@ -2641,6 +2645,7 @@ func manifestRuntime(m *Manifest, fallback SessionRuntime) SessionRuntime {
 	if m.Runtime == RuntimeLocal || m.Runtime == RuntimeCloud {
 		return m.Runtime
 	}
+	// TODO(rohangpta): Remove once no session from before v0.0.13 remains.
 	mode, _ := m.Provenance["mode"].(string)
 	switch mode {
 	case "cloud":

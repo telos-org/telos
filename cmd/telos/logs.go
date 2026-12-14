@@ -95,7 +95,7 @@ Follow new activity as it happens:
 			}
 		}
 		if eventsErr != nil {
-			// TODO(jamesdoh0109): Remove once no session from before v0.0.13 remains, with legacyTranscriptFallback.
+			// TODO(jamesdoh0109): Remove once no session from before the Go runtime (May 2026) remains, with legacyTranscriptFallback.
 			if *jsonOutput && transcriptNotReady(eventsErr) {
 				fmt.Fprintln(
 					os.Stderr,
@@ -156,6 +156,7 @@ func printCloudSessionLogs(
 	contextOverride string,
 ) {
 	status := cloudSessionDisplayStatus(*session)
+	// TODO(rohangpta): Remove once every control plane sends status (Cloud has since August 2026): the in_progress and running checks.
 	options.Active = status == "working" || status == "in_progress" || status == "running"
 	control, err := cloud.ControlClientForContext(contextOverride)
 	if err != nil {
@@ -223,7 +224,7 @@ func expandCloudLogs(control *cloud.Client, sessionID string, initial *cloud.Ses
 	seen := make(map[string]bool)
 	fullHistory := false
 	for {
-		if page.Cursors != nil && page.Cursors.SessionKnown && page.Cursors.Session == nil {
+		if page.Cursors != nil && page.Cursors.Session == nil {
 			return combined, errors.New("The runtime could not be reached. Earlier activity may still be available.")
 		}
 		if cloudLogSessionChanged(initial, page) {
@@ -281,15 +282,13 @@ func expandCloudLogs(control *cloud.Client, sessionID string, initial *cloud.Ses
 			beforeControl = controlPlane
 		}
 		var err error
-		if page.Cursors == nil || keys == nil {
+		if keys == nil {
 			if page == initial && len(page.RawEvents) < min(tail, maxCloudLogTail) {
 				return combined, nil
 			}
-			// Without cursors or a position on every event, read the whole
-			// history once. Cloud has sent cursors since July 2026, so only a
-			// positionless event still lands here, such as the status event
-			// Cloud returns when it can't reach the runtime.
-			// TODO(rohangpta): Remove once no control plane omits cursors (true since July 2026): the page.Cursors == nil check.
+			// Without a position on every event, read the whole history once,
+			// such as for the status event Cloud returns when it can't reach
+			// the runtime.
 			page, err = control.GetSessionLogPage(sessionID, cloud.LogPageQuery{})
 			fullHistory = true
 		} else {
@@ -391,9 +390,9 @@ func printRawJSONLogEvents(out io.Writer, events []json.RawMessage) error {
 }
 
 // legacyTranscriptFallback shows the transcript of a local or in-runtime
-// session that recorded no events, which runtimes before v0.0.13 did not.
+// session that recorded no events, which runtimes before the Go runtime did not.
 // Cloud Goals read logs through Cloud instead.
-// TODO(jamesdoh0109): Remove once no session from before v0.0.13 remains.
+// TODO(jamesdoh0109): Remove once no session from before the Go runtime (May 2026) remains.
 func legacyTranscriptFallback(
 	sessionID string,
 	events []sessionapi.SessionEvent,

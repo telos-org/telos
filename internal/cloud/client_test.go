@@ -849,7 +849,7 @@ func TestClientSessionLogPagePreservesRawEvents(t *testing.T) {
 	}
 	if page.Cursors == nil || page.Cursors.Runtime == nil || *page.Cursors.Runtime != 7 ||
 		page.Cursors.Control == nil || *page.Cursors.Control != 12 ||
-		!page.Cursors.SessionKnown || page.Cursors.Session == nil || *page.Cursors.Session != "sess_runtime" {
+		page.Cursors.Session == nil || *page.Cursors.Session != "sess_runtime" {
 		t.Fatalf("cursor envelope: %#v", page.Cursors)
 	}
 	event := page.Events[0]
@@ -898,20 +898,8 @@ func TestClientSessionLogPageRequestsBeforeCursors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if page.Cursors == nil || !page.Cursors.SessionKnown || page.Cursors.Session != nil {
+	if page.Cursors == nil || page.Cursors.Session != nil {
 		t.Fatalf("runtime-unreachable envelope: %#v", page.Cursors)
-	}
-}
-
-func TestSessionLogCursorsDistinguishMissingSessionFromUnreachable(t *testing.T) {
-	for _, input := range []string{`{"rt":12,"cp":4}`, `{"rt":12,"cp":4,"session":null}`} {
-		var cursors SessionLogCursors
-		if err := json.Unmarshal([]byte(input), &cursors); err != nil {
-			t.Fatal(err)
-		}
-		if cursors.SessionKnown != strings.Contains(input, "session") || cursors.Session != nil {
-			t.Fatalf("cursors for %s: %#v", input, cursors)
-		}
 	}
 }
 

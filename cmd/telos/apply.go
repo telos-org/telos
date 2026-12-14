@@ -341,6 +341,7 @@ func readApplyPackageState(
 	for _, name := range slices.Sorted(maps.Keys(manifest.Skills)) {
 		lock := manifest.Skills[name]
 		ref := strings.TrimSpace(lock.Ref)
+		// TODO(rohangpta): Remove once no stored package predates v0.1.0's skill locks.
 		if ref == "" {
 			ref = strings.TrimSpace(manifest.SkillProvenance[name].Ref)
 		}

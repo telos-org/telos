@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"fmt"
 	"io"
 	"os"
@@ -208,8 +207,8 @@ func printCloudSessionDescriptionForContext(
 	if session.Reason != "" {
 		printSummaryField(out, "Reason", session.Reason)
 	}
-	if message := cmp.Or(session.Message, session.StatusReason); message != "" {
-		printSummaryField(out, "Message", message)
+	if session.Message != "" {
+		printSummaryField(out, "Message", session.Message)
 	}
 	if at, err := time.Parse(time.RFC3339, session.LastRetryAt); err == nil {
 		printSummaryField(out, "Last retry", formatRelative(time.Since(at))+" ago")
@@ -242,6 +241,7 @@ func cloudSessionStatusCell(session cloud.SessionRecord) string {
 }
 
 func cloudSessionDisplayStatus(session cloud.SessionRecord) string {
+	// TODO(rohangpta): Remove once every control plane sends status (Cloud has since August 2026).
 	if session.Status != "" {
 		return session.Status
 	}

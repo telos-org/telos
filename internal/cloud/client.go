@@ -70,14 +70,12 @@ type SkillRecord struct {
 }
 
 type SessionRecord struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	State   string `json:"state"`
-	Status  string `json:"status,omitempty"`
-	Reason  string `json:"reason,omitempty"`
-	Message string `json:"message,omitempty"`
-	// StatusReason is what Clouds before the rename send instead of Message.
-	StatusReason        string              `json:"status_reason,omitempty"`
+	ID                  string              `json:"id"`
+	Name                string              `json:"name"`
+	State               string              `json:"state"`
+	Status              string              `json:"status,omitempty"`
+	Reason              string              `json:"reason,omitempty"`
+	Message             string              `json:"message,omitempty"`
 	LastRetryAt         string              `json:"last_retry_at,omitempty"`
 	NextRetryAt         string              `json:"next_retry_at,omitempty"`
 	PackageRef          string              `json:"package_ref"`
@@ -140,27 +138,9 @@ type deploymentLogEventsResponse struct {
 }
 
 type SessionLogCursors struct {
-	Runtime      *int64  `json:"rt"`
-	Control      *int64  `json:"cp"`
-	Session      *string `json:"session"`
-	SessionKnown bool    `json:"-"`
-}
-
-func (cursors *SessionLogCursors) UnmarshalJSON(data []byte) error {
-	type cursorFields SessionLogCursors
-	var wire struct {
-		cursorFields
-		Session json.RawMessage `json:"session"`
-	}
-	if err := json.Unmarshal(data, &wire); err != nil {
-		return err
-	}
-	*cursors = SessionLogCursors(wire.cursorFields)
-	cursors.SessionKnown = len(wire.Session) > 0
-	if cursors.SessionKnown {
-		return json.Unmarshal(wire.Session, &cursors.Session)
-	}
-	return nil
+	Runtime *int64  `json:"rt"`
+	Control *int64  `json:"cp"`
+	Session *string `json:"session"`
 }
 
 // SessionLogPage keeps both the normalized events used by the human/JSON
@@ -841,10 +821,6 @@ func (c *Client) doRawContext(ctx context.Context, method, path string, body []b
 		req.Header.Set("Content-Type", contentType)
 	}
 	req.Header.Set("User-Agent", UserAgent)
-	// Temporary discovery negotiation until the Cloud/client cutover.
-	if method == http.MethodGet && path == "/api/inference/connections" {
-		req.Header.Set("X-Telos-Inference-Version", "2")
-	}
 	if c.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Token)
 	}
