@@ -62,8 +62,8 @@ func TestInstallationUpdateRepairsCompanionsAtCurrentVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(result.Components, ",") != "telosd,telos-cli skill" {
-		t.Fatalf("updated components = %v", result.Components)
+	if got := result.summary("v0.1.5"); got != "Repaired Telos v0.1.5 (telosd, telos-cli skill)." {
+		t.Fatalf("repair = %q", got)
 	}
 	after, _ := os.Stat(target)
 	if !os.SameFile(before, after) {

@@ -408,6 +408,8 @@ func TestCLIUpdateRunningExecutable(t *testing.T) {
 	cmd.Env = append(os.Environ(), "TELOS_TEST_SELF_UPDATE_URL="+srv.URL)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("running update: %v\n%s", err, out)
+	} else if !strings.Contains(string(out), "Updating Telos from v0.1.4 to v0.1.5...") {
+		t.Fatalf("missing version transition: %s", out)
 	}
 	data, err := os.ReadFile(target)
 	if err != nil || !bytes.Equal(data, payload) {
