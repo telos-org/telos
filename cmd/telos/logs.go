@@ -156,7 +156,7 @@ func printCloudSessionLogs(
 	contextOverride string,
 ) {
 	status := cloudSessionDisplayStatus(*session)
-	// TODO(rohangpta): Remove once every control plane sends status (Cloud has since August 2026).
+	// TODO(rohangpta): Remove once every control plane sends status (Cloud has since August 2026): the in_progress and running checks.
 	options.Active = status == "working" || status == "in_progress" || status == "running"
 	control, err := cloud.ControlClientForContext(contextOverride)
 	if err != nil {
@@ -390,7 +390,7 @@ func printRawJSONLogEvents(out io.Writer, events []json.RawMessage) error {
 }
 
 // legacyTranscriptFallback shows the transcript of a local or in-runtime
-// session that recorded no events, which runtimes before v0.0.13 did not.
+// session that recorded no events, which runtimes before the Go runtime did not.
 // Cloud Goals read logs through Cloud instead.
 // TODO(jamesdoh0109): Remove once no session from before the Go runtime (May 2026) remains.
 func legacyTranscriptFallback(

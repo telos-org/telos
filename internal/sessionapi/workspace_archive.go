@@ -59,7 +59,7 @@ func (fs *FileStore) WriteWorkspace(id string, w io.Writer) error {
 
 func excludedFromArchive(rel string) bool {
 	name := path.Base(rel)
-	// TODO(jamesdoh0109): Remove once no root Goal's latest spec version was recorded before v0.1.0.
+	// TODO(jamesdoh0109): Remove once no root Goal's latest spec version was recorded before v0.1.0: the snapshots check (keep the session.json check, it holds secrets).
 	if rel == "snapshots" || !strings.Contains(rel, "/") && strings.HasPrefix(name, "session.json") {
 		return true
 	}
