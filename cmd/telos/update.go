@@ -120,7 +120,8 @@ func updateCLI(executable, current, requested, baseURL string, client *http.Clie
 	if current != manifest.Version {
 		fmt.Fprintf(os.Stderr, "Updating Telos from %s to %s...\n", current, manifest.Version)
 	}
-	return updateInstallation(target, artifact, manifest, immutableURL, metadata.String(), client)
+	updater := installationUpdater{baseURL: immutableURL, sums: metadata.String(), client: client}
+	return updater.update(target, artifact, manifest)
 }
 
 func validCLIReleaseVersion(version string) bool {

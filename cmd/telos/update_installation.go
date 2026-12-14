@@ -21,6 +21,12 @@ import (
 
 const installedSkillPathFile = ".telos-skill-path"
 
+type installationUpdater struct {
+	baseURL string
+	sums    string
+	client  *http.Client
+}
+
 type installationUpdate struct {
 	Version    string
 	Components []string
@@ -33,7 +39,7 @@ type releaseReplacement struct {
 	directory bool
 }
 
-func updateInstallation(target, artifact string, manifest cliReleaseManifest, baseURL, sums string, client *http.Client) (installationUpdate, error) {
+func (u installationUpdater) update(target, artifact string, manifest cliReleaseManifest) (installationUpdate, error) {
 	result := installationUpdate{Version: manifest.Version}
 	installDir := filepath.Dir(target)
 	lock, err := os.OpenFile(filepath.Join(installDir, ".telos-install.lock"), os.O_CREATE|os.O_RDWR, 0o600)
@@ -69,8 +75,8 @@ func updateInstallation(target, artifact string, manifest cliReleaseManifest, ba
 			os.RemoveAll(replacement.stage)
 		}
 	}()
-	stageBinary := func(name, path, artifact string) error {
-		replacement, err := stageReleaseBinary(name, path, artifact, baseURL, sums, client)
+	// Keep partially staged files for cleanup even when verification fails.
+	add := func(replacement *releaseReplacement, err error) error {
 		if replacement != nil {
 			replacements = append(replacements, replacement)
 		}
@@ -92,29 +98,21 @@ func updateInstallation(target, artifact string, manifest cliReleaseManifest, ba
 		if !found {
 			return result, fmt.Errorf("release %s has no matching telosd artifact", manifest.Version)
 		}
-		if err := stageBinary("telosd", runtimeTarget, runtimeArtifact); err != nil {
+		if err := add(u.stageBinary("telosd", runtimeTarget, runtimeArtifact)); err != nil {
 			return result, err
 		}
 	} else if !os.IsNotExist(err) {
 		return result, err
 	}
 
-	replacement, err := stageReleaseSkill(skillTarget, skillArtifact, baseURL, sums, client)
-	if replacement != nil {
-		replacements = append(replacements, replacement)
-	}
-	if err != nil {
+	if err := add(u.stageSkill(skillTarget, skillArtifact)); err != nil {
 		return result, err
 	}
-	pathRecord, err := stageReleaseFile("", filepath.Join(installDir, installedSkillPathFile), []byte(skillTarget+"\n"), 0o644)
-	if pathRecord != nil {
-		replacements = append(replacements, pathRecord)
-	}
-	if err != nil {
+	if err := add(stageSkillPath(installDir, skillTarget)); err != nil {
 		return result, err
 	}
 	// Replace the CLI last, once every companion artifact has been verified.
-	if err := stageBinary("telos", target, artifact); err != nil {
+	if err := add(u.stageBinary("telos", target, artifact)); err != nil {
 		return result, err
 	}
 	if err := installReleaseReplacements(replacements); err != nil {
@@ -147,15 +145,11 @@ func installedSkillTarget(installDir string) (string, error) {
 		}
 		target = filepath.Join(home, ".agents", "skills", "telos-cli")
 	}
-	target, err := filepath.Abs(target)
-	if err != nil {
-		return "", err
-	}
-	return target, nil
+	return filepath.Abs(target)
 }
 
-func stageReleaseBinary(component, target, artifact, baseURL, sums string, client *http.Client) (*releaseReplacement, error) {
-	expected, err := cliReleaseChecksum(sums, artifact)
+func (u installationUpdater) stageBinary(component, target, artifact string) (*releaseReplacement, error) {
+	expected, err := cliReleaseChecksum(u.sums, artifact)
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +175,7 @@ func stageReleaseBinary(component, target, artifact, baseURL, sums string, clien
 	replacement := &releaseReplacement{component: component, target: target, stage: stage.Name()}
 	defer stage.Close()
 	hash := sha256.New()
-	if err := downloadCLIUpdate(client, baseURL+"/"+artifact, io.MultiWriter(stage, hash), 256<<20); err != nil {
+	if err := downloadCLIUpdate(u.client, u.baseURL+"/"+artifact, io.MultiWriter(stage, hash), 256<<20); err != nil {
 		return replacement, err
 	}
 	if !bytes.Equal(hash.Sum(nil), expected) {
@@ -196,7 +190,9 @@ func stageReleaseBinary(component, target, artifact, baseURL, sums string, clien
 	return replacement, stage.Close()
 }
 
-func stageReleaseFile(component, target string, data []byte, mode fs.FileMode) (*releaseReplacement, error) {
+func stageSkillPath(installDir, skillTarget string) (*releaseReplacement, error) {
+	target := filepath.Join(installDir, installedSkillPathFile)
+	data := []byte(skillTarget + "\n")
 	if existing, err := os.ReadFile(target); err == nil && bytes.Equal(existing, data) {
 		return nil, nil
 	}
@@ -204,12 +200,12 @@ func stageReleaseFile(component, target string, data []byte, mode fs.FileMode) (
 	if err != nil {
 		return nil, err
 	}
-	replacement := &releaseReplacement{component: component, target: target, stage: stage.Name()}
+	replacement := &releaseReplacement{target: target, stage: stage.Name()}
 	defer stage.Close()
 	if _, err := stage.Write(data); err != nil {
 		return replacement, err
 	}
-	if err := stage.Chmod(mode); err != nil {
+	if err := stage.Chmod(0o644); err != nil {
 		return replacement, err
 	}
 	if err := stage.Sync(); err != nil {
@@ -218,7 +214,7 @@ func stageReleaseFile(component, target string, data []byte, mode fs.FileMode) (
 	return replacement, stage.Close()
 }
 
-func stageReleaseSkill(target, artifact, baseURL, sums string, client *http.Client) (*releaseReplacement, error) {
+func (u installationUpdater) stageSkill(target, artifact string) (*releaseReplacement, error) {
 	if _, err := os.Lstat(target); err == nil {
 		resolved, err := filepath.EvalSymlinks(target)
 		if err != nil {
@@ -228,12 +224,12 @@ func stageReleaseSkill(target, artifact, baseURL, sums string, client *http.Clie
 	} else if !os.IsNotExist(err) {
 		return nil, err
 	}
-	expected, err := cliReleaseChecksum(sums, artifact)
+	expected, err := cliReleaseChecksum(u.sums, artifact)
 	if err != nil {
 		return nil, err
 	}
 	var data bytes.Buffer
-	if err := downloadCLIUpdate(client, baseURL+"/"+artifact, &data, bundlelimits.MaxCompressedBytes); err != nil {
+	if err := downloadCLIUpdate(u.client, u.baseURL+"/"+artifact, &data, bundlelimits.MaxCompressedBytes); err != nil {
 		return nil, err
 	}
 	hash := sha256.Sum256(data.Bytes())
