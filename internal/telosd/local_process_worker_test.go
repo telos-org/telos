@@ -42,7 +42,8 @@ done
   echo "TELOS_SESSION_ID=$TELOS_SESSION_ID"
   echo "TELOS_API_TOKEN=$TELOS_API_TOKEN"
   echo "TELOS_WAKE_REASON=$TELOS_WAKE_REASON"
-} > "$session_dir/worker.env"
+} > "$session_dir/worker.env.tmp"
+mv "$session_dir/worker.env.tmp" "$session_dir/worker.env"
 `), 0o755); err != nil {
 		t.Fatal(err)
 	}
