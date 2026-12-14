@@ -95,7 +95,7 @@ A few additional details on this feature:
 
 ## Authentication and authorization
 
-By default, a Goal's service is private. Telos checks who is asking, then whether they are allowed in.
+By default, a Goal's service is private. Telos checks who is trying to access it, then whether they are allowed in.
 
 ### Authentication
 
@@ -118,9 +118,3 @@ Once signed in, you can open the service if you are:
 
 - a member of the Goal's workspace, or
 - someone with the Goal's share link.
-
-Anyone else sees a "You don't have access" page in the browser; programs get `403`.
-
-### What the service sees
-
-Telos doesn't tell the service who the visitor is. If the product needs its own users or roles, ask for them in the spec.
