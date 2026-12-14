@@ -34,7 +34,8 @@ type cliReleaseManifest struct {
 }
 
 func cmdUpdate(args []string) {
-	fs := newCommandFlagSet("update", "telos update [latest|VERSION]")
+	fs := newCommandFlagSet("update", "telos update [latest|VERSION] [--dry-run]")
+	dryRun := fs.Bool("dry-run", false, "Show which components would change without installing them")
 	parseFlags(fs, args)
 	if fs.NArg() > 1 {
 		requireArgCount(fs, 1, "at most one release version")
@@ -55,27 +56,33 @@ func cmdUpdate(args []string) {
 	}
 	var result installationUpdate
 	if err == nil {
-		result, err = updateCLI(executable, Version, requested, releaseBaseURL, client)
+		result, err = updateCLI(executable, Version, requested, releaseBaseURL, client, *dryRun)
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}
-	fmt.Println(result.summary(Version))
+	fmt.Println(result.summary(Version, *dryRun))
 }
 
-func (result installationUpdate) summary(current string) string {
+func (result installationUpdate) summary(current string, dryRun bool) string {
 	if len(result.Components) == 0 {
 		return fmt.Sprintf("Telos is already up to date (%s).", result.Version)
 	}
 	components := strings.Join(result.Components, ", ")
-	if current == result.Version {
+	switch {
+	case dryRun && current == result.Version:
+		return fmt.Sprintf("Would repair Telos %s (%s).", current, components)
+	case dryRun:
+		return fmt.Sprintf("Would update Telos from %s to %s (%s).", current, result.Version, components)
+	case current == result.Version:
 		return fmt.Sprintf("Repaired Telos %s (%s).", current, components)
+	default:
+		return fmt.Sprintf("Updated Telos to %s (%s).", result.Version, components)
 	}
-	return fmt.Sprintf("Updated Telos to %s (%s).", result.Version, components)
 }
 
-func updateCLI(executable, current, requested, baseURL string, client *http.Client) (installationUpdate, error) {
+func updateCLI(executable, current, requested, baseURL string, client *http.Client, dryRun bool) (installationUpdate, error) {
 	if current == "dev" || strings.HasPrefix(current, "v0.0.0-dev.") {
 		return installationUpdate{}, fmt.Errorf("Development builds can't update themselves. Rebuild from source, or install a released CLI to use `telos update`.")
 	}
@@ -117,10 +124,15 @@ func updateCLI(executable, current, requested, baseURL string, client *http.Clie
 	if err := downloadCLIUpdate(client, immutableURL+"/SHA256SUMS", &metadata, 1<<20); err != nil {
 		return installationUpdate{}, err
 	}
-	if current != manifest.Version {
+	if !dryRun && current != manifest.Version {
 		fmt.Fprintf(os.Stderr, "Updating Telos from %s to %s...\n", current, manifest.Version)
 	}
-	updater := installationUpdater{baseURL: immutableURL, sums: metadata.String(), client: client}
+	updater := installationUpdater{
+		baseURL: immutableURL,
+		sums:    metadata.String(),
+		client:  client,
+		dryRun:  dryRun,
+	}
 	return updater.update(target, artifact, manifest)
 }
 

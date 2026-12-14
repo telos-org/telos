@@ -19,12 +19,16 @@ import (
 	"github.com/telos-org/telos/internal/bundlelimits"
 )
 
-const installedSkillPathFile = ".telos-skill-path"
+const (
+	installedSkillPathFile = ".telos-skill-path"
+	installationLockFile   = ".telos-install.lock"
+)
 
 type installationUpdater struct {
 	baseURL string
 	sums    string
 	client  *http.Client
+	dryRun  bool
 }
 
 type installationUpdate struct {
@@ -39,18 +43,39 @@ type releaseReplacement struct {
 	directory bool
 }
 
+func lockInstallation(installDir string, dryRun bool) (*os.File, error) {
+	flags, mode := os.O_CREATE|os.O_RDWR, syscall.LOCK_EX
+	if dryRun {
+		flags, mode = os.O_RDONLY, syscall.LOCK_SH
+	}
+	lock, err := os.OpenFile(filepath.Join(installDir, installationLockFile), flags, 0o600)
+	if dryRun && os.IsNotExist(err) {
+		// Previews must not create a lock file in a new installation.
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("Couldn't lock the installation. Check the directory permissions: %w", err)
+	}
+	if err := syscall.Flock(int(lock.Fd()), mode|syscall.LOCK_NB); err != nil {
+		lock.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, fmt.Errorf("Another installation update is in progress. Try again when it finishes.")
+		}
+		return nil, fmt.Errorf("lock installation: %w", err)
+	}
+	return lock, nil
+}
+
 func (u installationUpdater) update(target, artifact string, manifest cliReleaseManifest) (installationUpdate, error) {
 	result := installationUpdate{Version: manifest.Version}
 	installDir := filepath.Dir(target)
-	lock, err := os.OpenFile(filepath.Join(installDir, ".telos-install.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	lock, err := lockInstallation(installDir, u.dryRun)
 	if err != nil {
-		return result, fmt.Errorf("Couldn't lock the installation. Check the directory permissions: %w", err)
+		return result, err
 	}
-	defer lock.Close()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		return result, fmt.Errorf("another installation update is in progress: %w", err)
+	if lock != nil {
+		defer lock.Close()
 	}
-	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
 
 	skillTarget, err := installedSkillTarget(installDir)
 	if err != nil {
@@ -77,8 +102,14 @@ func (u installationUpdater) update(target, artifact string, manifest cliRelease
 	}()
 	// Keep partially staged files for cleanup even when verification fails.
 	add := func(replacement *releaseReplacement, err error) error {
-		if replacement != nil {
+		if replacement == nil {
+			return err
+		}
+		if replacement.stage != "" {
 			replacements = append(replacements, replacement)
+		}
+		if replacement.component != "" {
+			result.Components = append(result.Components, replacement.component)
 		}
 		return err
 	}
@@ -108,19 +139,22 @@ func (u installationUpdater) update(target, artifact string, manifest cliRelease
 	if err := add(u.stageSkill(skillTarget, skillArtifact)); err != nil {
 		return result, err
 	}
-	if err := add(stageSkillPath(installDir, skillTarget)); err != nil {
+	if err := add(u.stageSkillPath(installDir, skillTarget)); err != nil {
 		return result, err
 	}
 	// Replace the CLI last, once every companion artifact has been verified.
 	if err := add(u.stageBinary("telos", target, artifact)); err != nil {
 		return result, err
 	}
-	if err := installReleaseReplacements(replacements); err != nil {
-		return result, err
+	if !u.dryRun {
+		return result, installReleaseReplacements(replacements)
 	}
-	for _, replacement := range replacements {
-		if replacement.component != "" {
-			result.Components = append(result.Components, replacement.component)
+	if lock == nil {
+		// The first update creates a persistent lock file before replacing any component.
+		if _, err := os.Stat(filepath.Join(installDir, installationLockFile)); err == nil {
+			return result, fmt.Errorf("An update started during the preview. Run the preview again.")
+		} else if !os.IsNotExist(err) {
+			return result, err
 		}
 	}
 	return result, nil
@@ -168,6 +202,9 @@ func (u installationUpdater) stageBinary(component, target, artifact string) (*r
 			return nil, nil
 		}
 	}
+	if u.dryRun {
+		return &releaseReplacement{component: component}, nil
+	}
 	stage, err := os.CreateTemp(filepath.Dir(target), ".telos-update-*")
 	if err != nil {
 		return nil, fmt.Errorf("Couldn't stage the %s update. Check the directory permissions: %w", component, err)
@@ -190,7 +227,10 @@ func (u installationUpdater) stageBinary(component, target, artifact string) (*r
 	return replacement, stage.Close()
 }
 
-func stageSkillPath(installDir, skillTarget string) (*releaseReplacement, error) {
+func (u installationUpdater) stageSkillPath(installDir, skillTarget string) (*releaseReplacement, error) {
+	if u.dryRun {
+		return nil, nil
+	}
 	target := filepath.Join(installDir, installedSkillPathFile)
 	data := []byte(skillTarget + "\n")
 	if existing, err := os.ReadFile(target); err == nil && bytes.Equal(existing, data) {
@@ -236,10 +276,24 @@ func (u installationUpdater) stageSkill(target, artifact string) (*releaseReplac
 	if !bytes.Equal(hash[:], expected) {
 		return nil, fmt.Errorf("Checksum verification failed for %s. Your installed components are unchanged.", artifact)
 	}
-	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+	stageDir := filepath.Dir(target)
+	if u.dryRun {
+		// Keep the comparison tree outside the installed skill, even with a custom TMPDIR.
+		stageDir, err = filepath.EvalSymlinks(os.TempDir())
+		if err != nil {
+			return nil, err
+		}
+		stageDir, err = filepath.Abs(stageDir)
+		if err != nil {
+			return nil, err
+		}
+		if rel, err := filepath.Rel(target, stageDir); err == nil && filepath.IsLocal(rel) {
+			return nil, fmt.Errorf("TMPDIR points inside the installed telos-cli skill (%s). Set TMPDIR to a directory outside the skill.", stageDir)
+		}
+	} else if err := os.MkdirAll(stageDir, 0o755); err != nil {
 		return nil, err
 	}
-	stage, err := os.MkdirTemp(filepath.Dir(target), ".telos-update-*")
+	stage, err := os.MkdirTemp(stageDir, ".telos-update-*")
 	if err != nil {
 		return nil, fmt.Errorf("Couldn't stage the skill update. Check the directory permissions: %w", err)
 	}
