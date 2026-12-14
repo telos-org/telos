@@ -3132,7 +3132,7 @@ func TestPauseAndResumeRootSession(t *testing.T) {
 	}
 }
 
-func TestPauseAndResumeNotesReachTheTranscriptAndLogs(t *testing.T) {
+func TestPauseAndResumeNotesReachOnlyTheTranscript(t *testing.T) {
 	srv, store, id := newPausedGoal(t)
 	base := "/api/sessions/" + id
 	for _, step := range []struct{ method, path, body string }{
@@ -3151,17 +3151,12 @@ func TestPauseAndResumeNotesReachTheTranscriptAndLogs(t *testing.T) {
 		t.Fatal("the transcript does not end with the pause and resume notes")
 	}
 
+	// The evidence, which the agents can read, never names the person.
 	events, err := store.Events(id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var notes []string
-	for _, event := range events {
-		if event.Event == "external_update" {
-			notes = append(notes, fmt.Sprint(event.Data["source"], " by ", event.Data["operator"], ": ", event.Data["message"]))
-		}
-	}
-	if strings.Join(notes, "|") != "pause by ada@example.com: Fixing the header by hand.|resume by ada@example.com: Fixed the header." {
-		t.Fatalf("evidence notes = %q", notes)
+	if logged, _ := json.Marshal(events); strings.Contains(string(logged), "ada@example.com") {
+		t.Fatalf("the evidence names the person: %s", logged)
 	}
 }

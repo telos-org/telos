@@ -387,13 +387,15 @@ type SessionPauseRequest struct {
 }
 
 // Note is what a person tells the agents when they pause or resume a goal.
-// Operator is the person, such as their email. It is also the body of POST
-// /api/sessions/{id}/resume, which may be empty; there PauseID names the pause
-// window the resume closes, if any.
+// It is also the body of POST /api/sessions/{id}/resume, which may be empty;
+// there PauseID names the pause window the resume closes, if any.
 type Note struct {
-	Message  string `json:"message,omitempty"`
+	Message string `json:"message,omitempty"`
+	PauseID string `json:"pause_id,omitempty"`
+	// Operator is accepted and ignored. Cloud sends it for runtimes from
+	// v0.2.4 to v0.3.0, which require it.
+	// TODO(jamesdoh0109): Remove once Cloud stops sending it, after no Goal runs a runtime from v0.2.4 to v0.3.0.
 	Operator string `json:"operator,omitempty"`
-	PauseID  string `json:"pause_id,omitempty"`
 }
 
 // noteMessageMaxRunes is the longest message a person may leave the agents.
