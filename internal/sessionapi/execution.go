@@ -35,6 +35,7 @@ func AcquireExecution(sessionDir string) (*os.File, error) {
 func executionRunning(sessionDir string, m *Manifest) bool {
 	f, err := os.Open(filepath.Join(sessionDir, "execution.lock"))
 	if errors.Is(err, os.ErrNotExist) {
+		// TODO(jamesdoh0109): Remove once no Goal is upgraded in place from a runtime without telos 5a0a0c1 (execution.lock).
 		// Workers started by an older runtime hold no execution lock.
 		return m.OpenEpoch() != nil
 	}

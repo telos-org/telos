@@ -40,7 +40,7 @@ $ telos login
 Opening your browser to approve this login...
 If it doesn't open, visit this link on any device: https://usetelos.ai/cli-auth?code=...
 Waiting for approval...
-logged in to https://api.usetelos.ai as alice@example.com
+Logged in to https://api.usetelos.ai as alice@example.com.
 ```
 
 To validate your signed-in configuration, run:
@@ -50,18 +50,20 @@ $ telos config
 Config file      ~/.telos/config.yaml
 Endpoint         https://api.usetelos.ai
 Authentication   valid
-Context          personal
 Workspace model  telos/default
 Credits          $50.00
+Contexts
+  * @alice (personal)
+    @engineering
 Inference
   telos  Managed  telos/default, telos/max
 Credentials
   example-api-key
 ```
 
-`telos config` is useful to see the active context, the default workspace model, credits left, configured inference providers (see [Models](models.md) for more), and credentials (see [Credentials](environment.md#credentials) for more).
+A context is the workspace your commands act in. Under `Contexts`, `*` marks the active workspace and `(personal)` identifies your personal workspace. You can select your personal workspace by its handle or by the alias `personal`.
 
-A context is the workspace your commands act in: `personal`, or a team's `@handle`.
+`telos config` also shows the workspace's default model, remaining credits, [inference providers](models.md), and [credentials](environment.md#credentials).
 
 ## Write a spec
 
@@ -147,8 +149,8 @@ For a one-line overview of all running Goals:
 
 ```console
 $ telos list
-ID            NAME          STATUS
-g_c7d2f0a4e8  reading-list  working
+ID            NAME          STATUS   SERVICE
+g_c7d2f0a4e8  reading-list  working  https://reading-list-c7d2f0a4e8.usetelos.ai
 ```
 
 For a description of a specific Goal, run `telos describe g_c7d2f0a4e8`.
@@ -192,8 +194,8 @@ For a blocked or retrying Goal, `telos list` also shows the reason:
 
 ```console
 $ telos list
-ID            NAME          STATUS
-g_c7d2f0a4e8  reading-list  blocked (SPEC_UNSATISFIABLE)
+ID            NAME          STATUS                        SERVICE
+g_c7d2f0a4e8  reading-list  blocked (SPEC_UNSATISFIABLE)  -
 ```
 
 | Reason | Status | Meaning | What to do |
@@ -279,7 +281,7 @@ If the Goal has been updated by someone else, you can fetch its current spec wit
 
 ```console
 $ telos pull g_c7d2f0a4e8
-pulled reading-list into ./reading-list/
+Pulled reading-list into ./reading-list/.
 ```
 
 This writes the spec and its skills to a directory named after the Goal. Use `--output <dir>` to override the directory name.
@@ -336,7 +338,7 @@ If you would like to delete your Goal, along with its environment and the code t
 
 ```console
 $ telos delete g_c7d2f0a4e8
-delete requested for reading-list
+Requested deletion of reading-list
 
 Status    stopped
 Goal      g_c7d2f0a4e8
@@ -355,7 +357,7 @@ In terms of precedence, flags override environment variables, and environment va
 
 ```console
 $ telos config --context @acme
-context set to @acme
+Context set to @acme.
 ```
 
 A `--context` flag still overrides it for a single command.

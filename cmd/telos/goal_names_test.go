@@ -131,25 +131,25 @@ func TestApplyRefusesBeforeUploadingTheSpec(t *testing.T) {
 			"force on a new Goal",
 			`{"deployments":[]}`,
 			[]string{"apply", "SPEC.md", "-m", "Test", "--force"},
-			"error: --force applies only to an update, and personal has no Goal named example yet\n",
+			"error: --force applies only to updates, and personal has no Goal named example yet. Remove --force to create it.\n",
 		},
 		{
 			"no message",
 			`{"deployments":[]}`,
 			[]string{"apply", "SPEC.md"},
-			"error: -m \"MSG\" is required to describe the revision\n",
+			"error: -m \"MESSAGE\" is required to describe the revision.\n",
 		},
 		{
 			"settings from a member",
 			`{"deployments":[{"id":"goal_c7d2f0a4e8","name":"example","state":"running","can_deploy":true,"can_change_settings":false}]}`,
 			[]string{"apply", "SPEC.md", "-m", "Test", "--thinking", "low"},
-			"error: only workspace admins can change example's model, thinking, or access\n",
+			"error: Only workspace admins can change the model, thinking level, or access of example.\n",
 		},
 		{
 			"access from a member",
 			`{"deployments":[{"id":"goal_c7d2f0a4e8","name":"example","state":"running","can_deploy":true,"can_change_settings":false}]}`,
 			[]string{"apply", "SPEC.md", "-m", "Test", "--access", "public"},
-			"error: only workspace admins can change example's model, thinking, or access\n",
+			"error: Only workspace admins can change the model, thinking level, or access of example.\n",
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -207,6 +207,55 @@ func TestNotFoundErrorsNameTheGoal(t *testing.T) {
 	}
 	if got := localSessionNotFoundError("goal_c7d2f0a4e8").Error(); got != "Goal goal_c7d2f0a4e8 not found" {
 		t.Fatalf("Cloud ID not-found error = %q", got)
+	}
+}
+
+func TestInspectCloudGoalByName(t *testing.T) {
+	const name = "dashboard-authz"
+	const id = "g_reading"
+	proposalCLITest(t, map[string]http.HandlerFunc{
+		"GET /api/deployments": func(w http.ResponseWriter, r *http.Request) {
+			if got := r.Header.Get("X-Telos-Org-Id"); got != "org_telos" {
+				t.Errorf("list used organization %q, want org_telos", got)
+			}
+			respondJSON(map[string]any{"deployments": []any{
+				map[string]string{"id": "g_other", "name": "reading-list"},
+				map[string]string{"id": id, "name": name, "access_source": "link"},
+			}})(w, r)
+		},
+		"GET /api/deployments/g_reading": respondJSON(map[string]any{
+			"id": id, "name": name, "status": "stopped", "billing": map[string]any{},
+		}),
+		"GET /api/deployments/g_reading/logs": respondJSON(map[string]any{"events": []any{
+			map[string]any{"event": "agent_progress", "data": map[string]string{"text": "Finished reading"}},
+		}}),
+	})
+	t.Setenv("TELOS_CONTEXT", "personal")
+	out, stderr, err := inferenceCLIProcess(t, "describe", name, "--context", "@telos", "--json")
+	var goal cloud.SessionRecord
+	if err != nil || json.Unmarshal([]byte(out), &goal) != nil || goal.ID != id {
+		t.Fatalf("describe: output=%q stderr=%q err=%v", out, stderr, err)
+	}
+	t.Setenv("TELOS_CONTEXT", "@telos")
+	out, stderr, err = inferenceCLIProcess(t, "logs", name, "--follow", "--json")
+	if err != nil || !strings.Contains(out, "Finished reading") {
+		t.Fatalf("logs: output=%q stderr=%q err=%v", out, stderr, err)
+	}
+}
+
+func TestInspectCloudGoalsWithTheSameName(t *testing.T) {
+	proposalCLITest(t, map[string]http.HandlerFunc{
+		"GET /api/deployments": respondJSON(map[string]any{"deployments": []any{
+			map[string]string{"id": "g_shared", "name": "reading-list", "access_source": "link"},
+			map[string]string{"id": "g_owned", "name": "reading-list"},
+		}}),
+	})
+	for _, command := range []string{"describe", "logs"} {
+		out, stderr, err := inferenceCLIProcess(t, command, "reading-list")
+		want := "error: Multiple Goals named \"reading-list\" in personal. Use one of these IDs: g_owned, g_shared.\n"
+		if err == nil || out != "" || stderr != want {
+			t.Fatalf("%s: output=%q stderr=%q err=%v", command, out, stderr, err)
+		}
 	}
 }
 

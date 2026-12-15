@@ -521,7 +521,7 @@ func TestNetworkCloudReadsRecoverOnWire(t *testing.T) {
 				}
 				if page.Cursors == nil || page.Cursors.Runtime == nil || *page.Cursors.Runtime != 101 ||
 					page.Cursors.Control == nil || *page.Cursors.Control != 0 ||
-					!page.Cursors.SessionKnown || page.Cursors.Session == nil || *page.Cursors.Session != "runtime-session" {
+					page.Cursors.Session == nil || *page.Cursors.Session != "runtime-session" {
 					t.Fatalf("retry lost pagination cursors: %+v", page.Cursors)
 				}
 				for index, event := range page.Events {

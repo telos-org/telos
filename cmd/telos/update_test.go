@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -68,7 +69,7 @@ func TestCLIUpdateRejectsDevelopmentBuilds(t *testing.T) {
 				if err := os.WriteFile(target, []byte("original"), 0o755); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := updateCLI(target, current, requested, srv.URL, srv.Client()); err == nil || !strings.Contains(err.Error(), "Rebuild development builds from source") {
+				if _, err := updateCLI(target, current, requested, srv.URL, srv.Client(), false); err == nil || !strings.Contains(err.Error(), "Development builds can't update themselves") {
 					t.Fatalf("error = %v", err)
 				}
 				data, err := os.ReadFile(target)
@@ -127,7 +128,7 @@ func TestCLIUpdateReleaseSelection(t *testing.T) {
 			}))
 			defer srv.Close()
 			// An explicit older release is allowed: no semver ordering blocks rollback.
-			got, err := updateCLI(target, "v0.2.0+master.def456", requested, srv.URL, srv.Client())
+			got, err := updateCLI(target, "v0.2.0+master.def456", requested, srv.URL, srv.Client(), false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -164,6 +165,67 @@ func TestCLIUpdateReleaseSelection(t *testing.T) {
 	}
 }
 
+func TestCLIUpdateDryRun(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TELOS_AGENT_SKILLS_DIR", filepath.Join(dir, "skills"))
+	t.Setenv("TMPDIR", dir)
+	for _, name := range []string{"telos", "telosd"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("original"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before, err := releaseFileTree(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	skill := updateTestSkill(t)
+	var startUpdate atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v0.1.5/manifest.json":
+			fmt.Fprint(w, updateTestManifest("v0.1.5"))
+		case "/v0.1.5/SHA256SUMS":
+			fmt.Fprint(w, updateTestSums([]byte("replacement"), skill))
+		case "/v0.1.5/telos-cli-skill.tar.gz":
+			if startUpdate.Load() {
+				lock, err := lockInstallation(dir, false)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				lock.Close()
+			}
+			w.Write(skill)
+		default:
+			t.Errorf("unexpected dry-run request %s", r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	result, err := updateCLI(filepath.Join(dir, "telos"), "v0.1.4", "0.1.5", srv.URL, srv.Client(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := result.summary("v0.1.4"); out != "Would update Telos from v0.1.4 to v0.1.5 (telosd, telos-cli skill, telos)." {
+		t.Fatalf("preview = %q", out)
+	}
+	after, err := releaseFileTree(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !maps.Equal(before, after) {
+		t.Fatalf("dry run changed installation: before %v, after %v", before, after)
+	}
+
+	// Even an update that finishes during the preview invalidates its snapshot.
+	startUpdate.Store(true)
+	_, err = updateCLI(filepath.Join(dir, "telos"), "v0.1.4", "0.1.5", srv.URL, srv.Client(), true)
+	if err == nil || !strings.Contains(err.Error(), "update started during the preview") {
+		t.Fatalf("concurrent preview error = %v", err)
+	}
+}
+
 func TestCLIUpdateNoop(t *testing.T) {
 	t.Setenv("TELOS_AGENT_SKILLS_DIR", t.TempDir())
 	dir := t.TempDir()
@@ -194,7 +256,20 @@ func TestCLIUpdateNoop(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	got, err := updateCLI(target, "v0.1.5", "latest", srv.URL, srv.Client())
+	t.Run("temporary directory inside skill", func(t *testing.T) {
+		t.Setenv("TMPDIR", skillTarget)
+		if _, err := updateCLI(target, "v0.1.5", "latest", srv.URL, srv.Client(), true); err == nil || !strings.Contains(err.Error(), "TMPDIR") {
+			t.Fatalf("preview error = %v", err)
+		}
+	})
+	preview, err := updateCLI(target, "v0.1.5", "latest", srv.URL, srv.Client(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := preview.summary("v0.1.5"); out != "Telos is already up to date (v0.1.5)." {
+		t.Fatalf("preview = %q", out)
+	}
+	got, err := updateCLI(target, "v0.1.5", "latest", srv.URL, srv.Client(), false)
 	if err != nil || got.Version != "v0.1.5" || len(got.Components) != 0 {
 		t.Fatalf("update = %+v, %v", got, err)
 	}
@@ -268,7 +343,7 @@ func TestCLIUpdateFailuresKeepOriginal(t *testing.T) {
 				}
 			}))
 			defer srv.Close()
-			if _, err := updateCLI(target, "v0.1.4", "v0.1.5", srv.URL, srv.Client()); err == nil {
+			if _, err := updateCLI(target, "v0.1.4", "v0.1.5", srv.URL, srv.Client(), false); err == nil {
 				t.Fatal("expected update failure")
 			}
 			data, err := os.ReadFile(target)
@@ -360,7 +435,7 @@ func TestCLIUpdateRunningExecutable(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := updateCLI(executable, "v0.1.4", "latest", endpoint, &http.Client{Timeout: time.Second * 10}); err != nil {
+		if _, err := updateCLI(executable, "v0.1.4", "latest", endpoint, &http.Client{Timeout: time.Second * 10}, false); err != nil {
 			t.Fatal(err)
 		}
 		return
@@ -408,6 +483,8 @@ func TestCLIUpdateRunningExecutable(t *testing.T) {
 	cmd.Env = append(os.Environ(), "TELOS_TEST_SELF_UPDATE_URL="+srv.URL)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("running update: %v\n%s", err, out)
+	} else if !strings.Contains(string(out), "Updating Telos from v0.1.4 to v0.1.5...") {
+		t.Fatalf("missing version transition: %s", out)
 	}
 	data, err := os.ReadFile(target)
 	if err != nil || !bytes.Equal(data, payload) {

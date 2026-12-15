@@ -183,6 +183,9 @@ func RunLocalSessionWithExecutor(sessionDir string, exec game.AgentExecutor) (*g
 	if err != nil {
 		return nil, err
 	}
+	if err := spec.AddSkills(compiled); err != nil {
+		return nil, err
+	}
 
 	specDir := filepath.Dir(*sessionSpecPath)
 	state := game.NewPVGState(compiled.Environment.Name, specDir, manifest.SessionID)
@@ -246,7 +249,7 @@ func RunLocalSessionWithExecutor(sessionDir string, exec game.AgentExecutor) (*g
 	}
 	if manifest.SessionKind != sessionapi.KindController {
 		if err := cleanupSessionWorkspace(sessionDir, result.WorkspaceCheckpointPath); err != nil {
-			fmt.Fprintf(os.Stderr, "warning: cleanup session workspace: %v\n", err)
+			fmt.Fprintf(os.Stderr, "warning: Couldn't clean up the session workspace: %v\n", err)
 		}
 	}
 
@@ -316,7 +319,7 @@ func createPiExecutor(workspace string, cfg LocalRunConfig) (*executor.PiExecuto
 func validatePiModel(model string) error {
 	providerName, modelID, ok := strings.Cut(model, "/")
 	if !ok || providerName == "" || modelID == "" {
-		return fmt.Errorf("pi model %q must use <provider>/<model-id>. Choose one with `telos run SPEC.md --model <provider>/<model-id>` or set `TELOS_MODEL=<provider>/<model-id>`", model)
+		return fmt.Errorf("Model %q isn't in PROVIDER/MODEL_ID form. Choose one with `telos run SPEC.md --model PROVIDER/MODEL_ID`, or set TELOS_MODEL=PROVIDER/MODEL_ID.", model)
 	}
 
 	// models.json supplements Pi's built-in catalog and Telos model
@@ -337,7 +340,7 @@ func newSessionDir(root string) (string, error) {
 			return "", fmt.Errorf("create session dir: %w", err)
 		}
 	}
-	return "", fmt.Errorf("could not allocate local session under %s", root)
+	return "", fmt.Errorf("Couldn't create a local session under %s.", root)
 }
 
 func specDataSHA256(data []byte) string {

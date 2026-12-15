@@ -47,7 +47,7 @@ func (account *AccountBootstrapRecord) ResolveContext(value string) (*Organizati
 			return organization, nil
 		}
 	}
-	return nil, fmt.Errorf("context %q is unavailable to this account", value)
+	return nil, fmt.Errorf("Context %q isn't available to this account.", value)
 }
 
 func (account *AccountBootstrapRecord) CanonicalContextName(

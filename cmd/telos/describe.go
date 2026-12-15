@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"fmt"
 	"io"
 	"os"
@@ -12,12 +11,13 @@ import (
 
 	"github.com/telos-org/telos/internal/cloud"
 	"github.com/telos-org/telos/internal/sessionapi"
+	"github.com/telos-org/telos/internal/spec"
 )
 
 // -- describe -----------------------------------------------------------------
 
 func cmdDescribe(args []string) {
-	fs := newCommandFlagSet("describe", "telos describe GOAL|PROPOSAL [flags]")
+	fs := newCommandFlagSet("describe", "telos describe GOAL_ID|GOAL_NAME|PROPOSAL_ID [flags]")
 	jsonOut := fs.Bool("json", false, "JSON output")
 	contextValue := cloudContextFlag(fs)
 	parseFlags(fs, args)
@@ -134,18 +134,52 @@ func getCloudSession(sessionID, contextOverride string) (*cloud.SessionRecord, e
 }
 
 func getCloudSessionForContext(
-	sessionID string,
+	idOrName string,
 	contextOverride string,
 ) (*cloud.SessionRecord, string, error) {
 	control, err := cloud.ControlClientForContext(contextOverride)
 	if err != nil {
 		return nil, "", err
 	}
-	session, err := control.GetSession(sessionID)
+	id := idOrName
+	if spec.IsGoalName(idOrName) {
+		id, err = visibleGoalID(control, idOrName)
+		if err != nil {
+			return nil, "", err
+		}
+	}
+	session, err := control.GetSession(id)
 	if err != nil {
-		return nil, "", goalNotFound(err, sessionID, control.ContextName())
+		return nil, "", goalNotFound(err, id, control.ContextName())
 	}
 	return session, control.ContextName(), nil
+}
+
+// visibleGoalID resolves names against the same Goals as telos list, including
+// Goals shared from another workspace. Only resolved IDs go to the detail route.
+func visibleGoalID(control *cloud.Client, name string) (string, error) {
+	goals, err := control.ListSessions()
+	if err != nil {
+		return "", err
+	}
+	var ids []string
+	for _, goal := range goals {
+		if goal.ID == name {
+			return goal.ID, nil
+		}
+		if goal.Name == name {
+			ids = append(ids, goal.ID)
+		}
+	}
+	switch len(ids) {
+	case 0:
+		return "", fmt.Errorf("No Goal named %q in %s.", name, control.ContextName())
+	case 1:
+		return ids[0], nil
+	default:
+		slices.Sort(ids)
+		return "", fmt.Errorf("Multiple Goals named %q in %s. Use one of these IDs: %s.", name, control.ContextName(), strings.Join(ids, ", "))
+	}
 }
 
 func printCloudSessionDescription(out io.Writer, session cloud.SessionRecord) {
@@ -176,8 +210,8 @@ func printCloudSessionDescriptionForContext(
 	if session.Reason != "" {
 		printSummaryField(out, "Reason", session.Reason)
 	}
-	if message := cmp.Or(session.Message, session.StatusReason); message != "" {
-		printSummaryField(out, "Message", message)
+	if session.Message != "" {
+		printSummaryField(out, "Message", session.Message)
 	}
 	if at, err := time.Parse(time.RFC3339, session.LastRetryAt); err == nil {
 		printSummaryField(out, "Last retry", formatRelative(time.Since(at))+" ago")
@@ -210,6 +244,7 @@ func cloudSessionStatusCell(session cloud.SessionRecord) string {
 }
 
 func cloudSessionDisplayStatus(session cloud.SessionRecord) string {
+	// TODO(rohangpta): Remove once every control plane sends status (Cloud has since August 2026).
 	if session.Status != "" {
 		return session.Status
 	}

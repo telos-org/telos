@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"text/tabwriter"
@@ -14,14 +15,20 @@ import (
 )
 
 func cmdConfig(args []string) {
-	fs := newCommandFlagSet("config", "telos config [flags]")
-	contextValue := fs.String("context", "", "Save the Cloud context as @handle, organization ID, or personal")
+	fs := newCommandFlagSet("config", `telos config [flags]
+
+Show the current configuration:
+  telos config
+
+Save a default context for future commands:
+  telos config --context @acme`)
+	contextValue := fs.String("context", "", "Save the Cloud context: @HANDLE, an organization ID, or personal")
 	jsonOut := fs.Bool("json", false, "JSON output")
 	parseFlags(fs, args)
 	requireArgCount(fs, 0, "no positional arguments")
 	if flagNameSet(fs, "context") {
 		if strings.TrimSpace(*contextValue) == "" {
-			fmt.Fprintln(os.Stderr, "error: --context requires @handle, organization ID, or personal")
+			fmt.Fprintln(os.Stderr, "error: --context takes @HANDLE, an organization ID, or personal.")
 			os.Exit(2)
 		}
 		stored, err := config.LoadStoredConfig()
@@ -31,7 +38,7 @@ func cmdConfig(args []string) {
 		}
 		for _, name := range []string{config.APIEndpointEnv, config.AuthTokenEnv} {
 			if os.Getenv(name) != "" {
-				fmt.Fprintf(os.Stderr, "warning: %s is ignored when updating stored context\n", name)
+				fmt.Fprintf(os.Stderr, "warning: %s is ignored when saving the context.\n", name)
 			}
 		}
 		contextName, err := setContext(stored, *contextValue)
@@ -42,7 +49,7 @@ func cmdConfig(args []string) {
 		if *jsonOut {
 			printJSON(map[string]string{"context": contextName})
 		} else {
-			fmt.Printf("context set to %s\n", contextName)
+			fmt.Printf("Context set to %s.\n", contextName)
 		}
 		return
 	}
@@ -86,7 +93,7 @@ func setContext(stored *config.Config, value string) (string, error) {
 		return "", err
 	}
 	if os.Getenv(config.ContextEnv) != "" {
-		fmt.Fprintf(os.Stderr, "warning: %s still overrides the stored context\n", config.ContextEnv)
+		fmt.Fprintf(os.Stderr, "warning: %s is set, so it still overrides the saved context.\n", config.ContextEnv)
 	}
 	return contextName, nil
 }
@@ -96,6 +103,8 @@ type configReport struct {
 	Endpoint         string                      `json:"endpoint"`
 	Authentication   string                      `json:"authentication"`
 	Context          string                      `json:"context"`
+	Contexts         []string                    `json:"contexts"`
+	PersonalContext  string                      `json:"personal_context,omitempty"`
 	WorkspaceDefault *cloud.InferenceSelection   `json:"workspace_default,omitempty"`
 	Credits          *creditsReport              `json:"credits,omitempty"`
 	Connections      []cloud.InferenceConnection `json:"connections"`
@@ -131,12 +140,20 @@ func loadConfigReport(cfg *config.Config, path string) configReport {
 		return report
 	}
 	report.Authentication = "valid"
+	report.Contexts = make([]string, 0, len(account.Organizations))
+	for _, organization := range account.Organizations {
+		report.Contexts = append(report.Contexts, organization.ContextName())
+		if organization.ID == account.PersonalOrgID {
+			report.PersonalContext = organization.ContextName()
+		}
+	}
+	slices.Sort(report.Contexts)
 	organization, err := account.ResolveContext(cfg.Context)
 	if err != nil {
 		report.Error = "context: " + err.Error()
 		return report
 	}
-	report.Context = account.CanonicalContextName(organization)
+	report.Context = organization.ContextName()
 	client.OrgID = organization.ID
 	var connectionsErr, preferenceErr, credentialsErr, creditsErr error
 	var creditsMicroUSD int64
@@ -173,9 +190,12 @@ func printConfigReport(report configReport) {
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 	authentication := report.Authentication
 	if authentication == "not configured" || authentication == "invalid" {
-		authentication += ". Run `telos login`"
+		authentication += " (run `telos login`)"
 	}
-	fmt.Fprintf(w, "Config file\t%s\nEndpoint\t%s\nAuthentication\t%s\nContext\t%s\n", report.ConfigFile, report.Endpoint, authentication, report.Context)
+	fmt.Fprintf(w, "Config file\t%s\nEndpoint\t%s\nAuthentication\t%s\n", report.ConfigFile, report.Endpoint, authentication)
+	if len(report.Contexts) == 0 {
+		fmt.Fprintf(w, "Context\t%s\n", report.Context)
+	}
 	if report.WorkspaceDefault != nil {
 		fmt.Fprintf(w, "Workspace model\t%s\n", inferenceSelectionName(*report.WorkspaceDefault, report.Connections))
 	}
@@ -187,6 +207,19 @@ func printConfigReport(report configReport) {
 	}
 	if report.ThinkingOverride != "" {
 		fmt.Fprintf(w, "Thinking override\t%s (TELOS_THINKING)\n", report.ThinkingOverride)
+	}
+	if len(report.Contexts) > 0 {
+		fmt.Fprintln(w, "Contexts")
+		for _, name := range report.Contexts {
+			marker := " "
+			if name == report.Context {
+				marker = "*"
+			}
+			if name == report.PersonalContext {
+				name += " (personal)"
+			}
+			fmt.Fprintf(w, "  %s %s\n", marker, name)
+		}
 	}
 	if report.Authentication == "valid" {
 		// Managed inference is always available, so the list is never empty and
@@ -240,7 +273,7 @@ func inferenceSelectionName(selection cloud.InferenceSelection, connections []cl
 
 func configClient(cfg *config.Config) (*cloud.Client, error) {
 	if cfg.AuthToken == "" {
-		return nil, fmt.Errorf("Run `telos login` to sign in first.")
+		return nil, fmt.Errorf("You're not logged in. Run `telos login` first.")
 	}
 	endpoint := cfg.APIEndpoint
 	if endpoint == "" {

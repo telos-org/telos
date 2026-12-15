@@ -11,7 +11,7 @@ You may write and run unit and integration tests of your own, but do not modify 
 
 Use disposable state for checks that can alter existing data or access.
 
-Keep in mind that the artifacts likely have existing tests / scaffolding and it is best to build on top of that.
+Independently assess whether the implementation could pass the existing checks while violating the spec.
 
 Once you have completed your evaluation, decide whether to concede or continue.
 

@@ -9,8 +9,14 @@ import (
 )
 
 func cmdPropose(args []string) {
-	fs := newCommandFlagSet("propose", "telos propose SPEC.md -t TITLE [-d TEXT] [flags]"+
-		"\n       telos propose [SPEC.md] --onto PROPOSAL [-m MSG] [-t TITLE] [-d TEXT] [flags]")
+	fs := newCommandFlagSet("propose", `telos propose SPEC.md -t TITLE [-d TEXT] [flags]
+       telos propose [SPEC.md] --onto PROPOSAL [-m MESSAGE] [-t TITLE] [-d TEXT] [flags]
+
+Open a proposal:
+  telos propose SPEC.md -t "Add a weekly reading digest"
+
+Update the same proposal after editing SPEC.md:
+  telos propose SPEC.md --onto p_3f9a2b7c -m "Send the digest on Fridays"`)
 	title := fs.String("title", "", "Proposal title")
 	fs.StringVar(title, "t", "", "Same as --title")
 	description := fs.String("description", "", "Proposal description")
@@ -35,9 +41,9 @@ func cmdPropose(args []string) {
 		case specArg == "":
 			requireArgCount(fs, 1, "one SPEC.md")
 		case *title == "":
-			exitUsage("-t TITLE is required to open a proposal")
+			exitUsage("-t TITLE is required to open a proposal.")
 		case flagNamesSet(fs, "m", "message"):
-			exitUsage("-m names an update. Use it with --onto PROPOSAL.")
+			exitUsage("-m describes an update. Use it with --onto PROPOSAL.")
 		}
 		proposal, err := openProposal(cloudClient(contextOverride), specArg, *title, *description, contextOverride)
 		if err != nil {
@@ -47,9 +53,9 @@ func cmdPropose(args []string) {
 			printJSON(proposal)
 			return
 		}
-		fmt.Printf("opened proposal %s for %s\n", proposal.ID, proposal.GoalName)
+		fmt.Printf("Opened proposal %s for %s.\n", proposal.ID, proposal.GoalName)
 		fmt.Printf("View: %s\n", proposal.URL)
-		fmt.Printf("To update it: telos propose %s --onto %s -m \"MSG\"\n", shellArg(specArg), proposal.ID)
+		fmt.Printf("To update it, run:\n  telos propose %s --onto %s -m \"MESSAGE\"\n", shellArg(specArg), proposal.ID)
 		return
 	}
 
@@ -62,13 +68,13 @@ func cmdPropose(args []string) {
 	}
 	switch {
 	case !isProposalID(*onto):
-		exitUsage("--onto takes a proposal ID, such as p_3f9a2b7c")
+		exitUsage("--onto takes a proposal ID, such as p_3f9a2b7c.")
 	case specArg != "" && *message == "":
-		exitUsage("-m MSG is required to add an update")
+		exitUsage("-m MESSAGE is required to add an update.")
 	case specArg == "" && flagNamesSet(fs, "m", "message"):
-		exitUsage("-m names an update. Add SPEC.md.")
+		exitUsage("-m describes an update. Add SPEC.md.")
 	case specArg == "" && edit == (cloud.ProposalEdit{}):
-		exitUsage("add SPEC.md with -m, or -t or -d, to change the proposal")
+		exitUsage("To change the proposal, add SPEC.md with -m, or use -t or -d.")
 	}
 	proposal, err := changeProposal(cloudClient(contextOverride), *onto, specArg, *message, edit, contextOverride)
 	if err != nil {
@@ -79,10 +85,10 @@ func cmdPropose(args []string) {
 		return
 	}
 	if specArg != "" || edit.Title == nil {
-		fmt.Printf("updated %s\n", proposal.ID)
+		fmt.Printf("Updated %s.\n", proposal.ID)
 	}
 	if edit.Title != nil {
-		fmt.Printf("renamed %s to %q\n", proposal.ID, proposal.Title)
+		fmt.Printf("Renamed %s to %q.\n", proposal.ID, proposal.Title)
 	}
 }
 
@@ -97,7 +103,7 @@ func openProposal(control *cloud.Client, specArg, title, description, contextOve
 		return nil, err
 	}
 	if goal == nil {
-		return nil, fmt.Errorf("no Goal named %s in %s\nTo create it: telos apply %s", pkg.name, control.ContextName(), shellArg(specArg))
+		return nil, fmt.Errorf("No Goal named %s in %s. To create it, run:\n  telos apply %s", pkg.name, control.ContextName(), shellArg(specArg))
 	}
 	record, err := stageSpecPackage(control, pkg)
 	if err != nil {

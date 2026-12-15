@@ -90,7 +90,7 @@ func TestCloudHumanLogsKeepSnapshotWhenOlderHistoryIsUnavailable(t *testing.T) {
 	}{
 		{"unreachable", logPage(`{"event":"deployment.status","seq":1,"message":"partial"}`, "null"), "runtime could not be reached"},
 		{"session changed", logPage(`{"event":"agent_progress","event_seq":1,"data":{"audience":"user","kind":"progress_update","text":"New session."}}`, `"runtime_2"`), "Goal restarted"},
-		{"server ignored cursor", initial, "older activity page"},
+		{"server ignored cursor", initial, "didn't return the earlier activity"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			client, calls := logPagingServer(t, []string{initial, test.next}, []string{"tail=2", "before_cp=901&before_rt=10&tail=1000"})
@@ -169,6 +169,7 @@ func TestCloudLogsPreserveSingleRequestModes(t *testing.T) {
 		json  bool
 		query string
 	}{
+		// A human view short of its tail looks for older activity once.
 		{"default", defaultLogTail, false, false, false, "tail=50"},
 		{"small JSON", 2, false, false, true, "tail=2"},
 		{"page-sized JSON", 1000, false, false, true, "tail=1000"},
@@ -178,14 +179,19 @@ func TestCloudLogsPreserveSingleRequestModes(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			page := `{"events":[{"event":"agent_progress","event_seq":1,"data":{"audience":"user","text":"Visible activity"},"future_field":"preserved"},` +
-				`{"event":"agent_progress","event_seq":2,"data":{"audience":"agent","text":"technical evidence"}}]}`
-			client, calls := logPagingServer(t, []string{page}, []string{test.query})
+				`{"event":"agent_progress","event_seq":2,"data":{"audience":"agent","text":"technical evidence"}}],"cursors":{"rt":2,"cp":null,"session":"runtime_1"}}`
+			pages, queries := []string{page}, []string{test.query}
+			if test.name == "default" {
+				pages = append(pages, `{"events":[],"cursors":{"rt":2,"cp":null,"session":"runtime_1"}}`)
+				queries = append(queries, "before_rt=1&tail=1000")
+			}
+			client, calls := logPagingServer(t, pages, queries)
 			configureCloudTest(t, client.Endpoint)
 			t.Setenv("TELOS_CONTEXT", "")
 			out := captureStdout(t, func() {
 				printCloudSessionLogs(&cloud.SessionRecord{ID: "session_1", State: "healthy"}, logViewOptions{Tail: test.tail, All: test.all}, test.json, test.raw, false, "")
 			})
-			if *calls != 1 || !strings.Contains(out, "Visible activity") || test.raw && !strings.Contains(out, "future_field") {
+			if *calls != len(queries) || !strings.Contains(out, "Visible activity") || test.raw && !strings.Contains(out, "future_field") {
 				t.Fatalf("calls=%d output=%s", *calls, out)
 			}
 			if strings.Contains(out, "technical evidence") != (test.json || test.raw) {
@@ -351,25 +357,6 @@ func TestCloudLargeTailsPageAndFollow(t *testing.T) {
 				}
 			})
 		}
-	}
-}
-
-func TestCloudLargeTailsUseOneLegacyFallback(t *testing.T) {
-	for _, jsonOutput := range []bool{false, true} {
-		t.Run(fmt.Sprintf("json=%t", jsonOutput), func(t *testing.T) {
-			client, calls := logPagingServer(t, []string{
-				`{"events":[` + logHistoryEvents(501, 1500) + `]}`,
-				`{"events":[` + logHistoryEvents(1, 1500) + `]}`,
-			}, []string{"tail=1000", ""})
-			first, err := client.GetSessionLogPage("session_1", cloud.LogPageQuery{Tail: 1000})
-			if err != nil {
-				t.Fatal(err)
-			}
-			events, err := expandCloudLogs(client, "session_1", first, 2000, jsonOutput)
-			if err != nil || *calls != 2 || len(events) != 1500 || *events[0].EventSeq != 1 {
-				t.Fatalf("calls=%d events=%d err=%v", *calls, len(events), err)
-			}
-		})
 	}
 }
 

@@ -34,7 +34,7 @@ func TestExecPassesOnTheCommandsOutputAndExitCode(t *testing.T) {
 			args:   []string{"goal_1", "--", "sleep", "600"},
 			status: http.StatusOK,
 			answer: `{"exit_code":143,"timed_out":true}`,
-			stderr: "error: the command was stopped at its time limit of 1m0s\n",
+			stderr: "error: The command was stopped at its time limit of 1m0s.\n",
 			exit:   143,
 		},
 		{
@@ -68,7 +68,7 @@ func TestExecPassesOnTheCommandsOutputAndExitCode(t *testing.T) {
 		{
 			name:   "no command",
 			args:   []string{"goal_1", "ls"},
-			stderr: "error: expected GOAL -- COMMAND", // the usage follows
+			stderr: "error: telos exec takes GOAL -- COMMAND.", // the usage follows
 			exit:   2,
 		},
 	} {

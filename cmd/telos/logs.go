@@ -20,7 +20,13 @@ import (
 const maxCloudLogTail = 1000
 
 func cmdLogs(args []string) {
-	fs := newCommandFlagSet("logs", "telos logs GOAL [flags]")
+	fs := newCommandFlagSet("logs", `telos logs GOAL_ID|GOAL_NAME [flags]
+
+Show the last 20 activity rows:
+  telos logs reading-list --tail 20
+
+Follow new activity as it happens:
+  telos logs reading-list --follow`)
 	jsonOutput := fs.Bool("json", false, "Print newline-delimited JSON events")
 	raw := fs.Bool("raw", false, "Print the raw transcript or evidence events")
 	tail := fs.Int("tail", defaultLogTail, "Show the most recent N activity rows")
@@ -37,19 +43,19 @@ func cmdLogs(args []string) {
 
 	requireArgCount(fs, 1, "one GOAL")
 	if enabledFlagCount(*jsonOutput, *raw) > 1 {
-		fmt.Fprintln(os.Stderr, "error: --json and --raw are mutually exclusive")
+		fmt.Fprintln(os.Stderr, "error: Use --json or --raw, not both.")
 		os.Exit(2)
 	}
 	if *all && flagNameSet(fs, "tail") {
-		fmt.Fprintln(os.Stderr, "error: --all and --tail are mutually exclusive")
+		fmt.Fprintln(os.Stderr, "error: Use --all or --tail, not both.")
 		os.Exit(2)
 	}
 	if *raw && (*all || flagNameSet(fs, "tail") || *follow) {
-		fmt.Fprintln(os.Stderr, "error: --raw cannot be combined with --all, --tail, or --follow")
+		fmt.Fprintln(os.Stderr, "error: --raw can't be used with --all, --tail, or --follow.")
 		os.Exit(2)
 	}
 	if *tail < 1 && !*all {
-		fmt.Fprintln(os.Stderr, "error: --tail must be greater than zero")
+		fmt.Fprintln(os.Stderr, "error: --tail must be greater than 0.")
 		os.Exit(2)
 	}
 	sessionID := fs.Arg(0)
@@ -89,6 +95,7 @@ func cmdLogs(args []string) {
 			}
 		}
 		if eventsErr != nil {
+			// TODO(jamesdoh0109): Remove once no session from before the Go runtime (May 2026) remains, with legacyTranscriptFallback.
 			if *jsonOutput && transcriptNotReady(eventsErr) {
 				fmt.Fprintln(
 					os.Stderr,
@@ -149,6 +156,7 @@ func printCloudSessionLogs(
 	contextOverride string,
 ) {
 	status := cloudSessionDisplayStatus(*session)
+	// TODO(rohangpta): Remove once every control plane sends status (Cloud has since August 2026): the in_progress and running checks.
 	options.Active = status == "working" || status == "in_progress" || status == "running"
 	control, err := cloud.ControlClientForContext(contextOverride)
 	if err != nil {
@@ -180,7 +188,7 @@ func printCloudSessionLogs(
 				os.Exit(1)
 			}
 			options.Active = false
-			fmt.Fprintf(os.Stderr, "Some progress updates could not be loaded: %v\n", err)
+			fmt.Fprintf(os.Stderr, "warning: Some progress updates couldn't be loaded: %v\n", err)
 		}
 	}
 	if jsonOutput {
@@ -216,11 +224,11 @@ func expandCloudLogs(control *cloud.Client, sessionID string, initial *cloud.Ses
 	seen := make(map[string]bool)
 	fullHistory := false
 	for {
-		if page.Cursors != nil && page.Cursors.SessionKnown && page.Cursors.Session == nil {
+		if page.Cursors != nil && page.Cursors.Session == nil {
 			return combined, errors.New("The runtime could not be reached. Earlier activity may still be available.")
 		}
 		if cloudLogSessionChanged(initial, page) {
-			return combined, errors.New("The Goal restarted while loading earlier activity. Run telos logs again to see its new activity.")
+			return combined, errors.New("The Goal restarted while earlier activity was loading. Run `telos logs` again to see its new activity.")
 		}
 		if fullHistory {
 			return page.Events, nil
@@ -233,7 +241,7 @@ func expandCloudLogs(control *cloud.Client, sessionID string, initial *cloud.Ses
 			advanced := runtime != nil && (beforeRuntime == nil || *runtime < *beforeRuntime) ||
 				controlPlane != nil && (beforeControl == nil || *controlPlane < *beforeControl)
 			if page.Cursors != nil && keys != nil && !advanced {
-				return combined, errors.New("the server did not return an older activity page")
+				return combined, errors.New("The server didn't return the earlier activity.")
 			}
 		}
 		if page == initial || page.Cursors != nil && keys != nil {
@@ -274,11 +282,13 @@ func expandCloudLogs(control *cloud.Client, sessionID string, initial *cloud.Ses
 			beforeControl = controlPlane
 		}
 		var err error
-		if page.Cursors == nil || keys == nil {
+		if keys == nil {
 			if page == initial && len(page.RawEvents) < min(tail, maxCloudLogTail) {
 				return combined, nil
 			}
-			// Read legacy history once when durable cursors are unavailable.
+			// Without a position on every event, read the whole history once,
+			// such as for the status event Cloud returns when it can't reach
+			// the runtime.
 			page, err = control.GetSessionLogPage(sessionID, cloud.LogPageQuery{})
 			fullHistory = true
 		} else {
@@ -367,7 +377,7 @@ func enabledFlagCount(values ...bool) int {
 func printRawJSONLogEvents(out io.Writer, events []json.RawMessage) error {
 	for _, event := range events {
 		if !json.Valid(event) {
-			return errors.New("raw log event is invalid JSON")
+			return errors.New("A raw log event isn't valid JSON.")
 		}
 		if _, err := out.Write(event); err != nil {
 			return err
@@ -379,6 +389,10 @@ func printRawJSONLogEvents(out io.Writer, events []json.RawMessage) error {
 	return nil
 }
 
+// legacyTranscriptFallback shows the transcript of a local or in-runtime
+// session that recorded no events, which runtimes before the Go runtime did not.
+// Cloud Goals read logs through Cloud instead.
+// TODO(jamesdoh0109): Remove once no session from before the Go runtime (May 2026) remains.
 func legacyTranscriptFallback(
 	sessionID string,
 	events []sessionapi.SessionEvent,
@@ -408,7 +422,7 @@ func printLogs(out io.Writer, transcript string, raw bool) {
 	}
 	blocks := logBlocks(transcript)
 	if len(blocks) == 0 {
-		fmt.Fprintln(out, "no log entries")
+		fmt.Fprintln(out, "No log entries.")
 		return
 	}
 	printLogBlocks(out, blocks, 0)

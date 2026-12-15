@@ -102,6 +102,7 @@ type ApplyPackageSkillLock struct {
 	Starred bool   `json:"starred,omitempty"`
 }
 
+// TODO(rohangpta): Remove once no stored package predates v0.1.0's skill locks.
 func (lock *ApplyPackageSkillLock) UnmarshalJSON(data []byte) error {
 	var digest string
 	if err := json.Unmarshal(data, &digest); err == nil {

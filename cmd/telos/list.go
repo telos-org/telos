@@ -18,12 +18,18 @@ import (
 // -- list ---------------------------------------------------------------------
 
 func cmdList(args []string) {
-	fs := newCommandFlagSet("list", "telos list [goals|proposals|comments] [--filter KEY=VALUE,...] [flags]")
-	filter := fs.String("filter", "", "Show only results matching every KEY=VALUE, such as status=open,author=me")
-	limit := fs.Int("limit", 0, "Limit results")
-	wide := fs.Bool("wide", false, "Wide output for Goals")
-	localOnly := fs.Bool("local", false, "Local Goals only")
-	cloudOnly := fs.Bool("cloud", false, "Cloud Goals only")
+	fs := newCommandFlagSet("list", `telos list [goals|proposals|comments] [--filter KEY=VALUE,...] [flags]
+
+Find blocked cloud Goals:
+  telos list --cloud --filter status=blocked
+
+Find open comments on a proposal:
+  telos list comments --filter proposal=p_3f9a2b7c,status=open`)
+	filter := fs.String("filter", "", "Filter by status (proposals and comments also accept goal and author, and comments accept proposal)")
+	limit := fs.Int("limit", 0, "Maximum number of results")
+	wide := fs.Bool("wide", false, "Show child Goals and more columns")
+	localOnly := fs.Bool("local", false, "Show only local Goals")
+	cloudOnly := fs.Bool("cloud", false, "Show only Cloud Goals")
 	jsonOut := fs.Bool("json", false, "JSON output")
 	contextValue := cloudContextFlag(fs)
 	parseFlags(fs, args)
@@ -36,14 +42,14 @@ func cmdList(args []string) {
 		exitUsage("%v", err)
 	}
 	if kind != "goals" && flagNamesSet(fs, "wide", "local", "cloud") {
-		exitUsage("--wide, --local, and --cloud apply only to Goals")
+		exitUsage("--wide, --local, and --cloud apply only to Goals.")
 	}
 	if *localOnly && *cloudOnly {
-		fmt.Fprintln(os.Stderr, "error: --local and --cloud are mutually exclusive")
+		fmt.Fprintln(os.Stderr, "error: Use --local or --cloud, not both.")
 		os.Exit(2)
 	}
 	if *limit < 0 {
-		fmt.Fprintln(os.Stderr, "error: --limit must be non-negative")
+		fmt.Fprintln(os.Stderr, "error: --limit must be 0 or greater.")
 		os.Exit(2)
 	}
 	contextOverride, err := cloudContextOverride(fs, *contextValue)
@@ -52,7 +58,7 @@ func cmdList(args []string) {
 		os.Exit(2)
 	}
 	if contextOverride != "" && *localOnly {
-		fmt.Fprintln(os.Stderr, "error: --context cannot be used with --local")
+		fmt.Fprintln(os.Stderr, "error: Use --context or --local, not both.")
 		os.Exit(2)
 	}
 	switch kind {
@@ -105,8 +111,8 @@ func cmdList(args []string) {
 	}
 
 	effectiveWide := *wide || rootScoped
-	visible := visibleListSessions(sessions, effectiveWide)
-	visible = withStatus(visible, status, func(session sessionapi.Session) string { return displayRow(session).Status })
+	candidates := visibleListSessions(sessions, effectiveWide)
+	visible := withStatus(candidates, status, func(session sessionapi.Session) string { return displayRow(session).Status })
 	visible = limited(visible, *limit)
 	if *jsonOut {
 		printJSON(map[string]any{"goals": goalJSONList(sessionapi.SessionListItems(visible))})
@@ -115,38 +121,41 @@ func cmdList(args []string) {
 
 	if len(visible) == 0 {
 		switch {
-		case !effectiveWide && len(sessions) > 0:
-			fmt.Println("no top-level Goals (use --wide for child Goals)")
-		case signedOut:
-			fmt.Println("Not signed in. Run `telos login` to see your Goals.")
+		case len(candidates) == 0 && len(sessions) > 0:
+			fmt.Println("No top-level Goals. Use --wide to include child Goals.")
+		case signedOut && len(sessions) == 0:
+			fmt.Println("You're not logged in. Run `telos login` to see your Goals.")
 		default:
-			fmt.Println("no Goals")
+			printEmptyGoalList(len(candidates), status)
 		}
 		return
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 	if effectiveWide {
-		fmt.Fprintln(w, "ID\tNAME\tTARGET\tSTATUS\tPARENT\tCOST")
+		fmt.Fprintln(w, "ID\tNAME\tTARGET\tSTATUS\tPARENT\tCOST\tSERVICE")
 	} else {
-		fmt.Fprintln(w, "ID\tNAME\tSTATUS")
+		fmt.Fprintln(w, "ID\tNAME\tSTATUS\tSERVICE")
 	}
 	for _, sess := range visible {
 		row := displayRow(sess)
+		serviceURL := optionalSessionString(sess.ServiceURL)
 		if effectiveWide {
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n",
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 				row.Session,
 				row.Name,
 				row.Target,
 				row.Status,
 				row.Parent,
 				row.Cost,
+				serviceURL,
 			)
 			continue
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\n",
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n",
 			row.Session,
 			row.Name,
 			row.Status,
+			serviceURL,
 		)
 	}
 	_ = w.Flush()
@@ -167,7 +176,7 @@ func rootListSessions(limit int) ([]sessionapi.Session, bool, error) {
 func listLocalSessions() []sessionapi.Session {
 	sessions, err := store().List()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "error: list local Goals: %v\n", err)
+		fmt.Fprintf(os.Stderr, "error: Couldn't list local Goals: %v\n", err)
 		os.Exit(1)
 	}
 	return sessions
@@ -192,6 +201,14 @@ func limited[T any](items []T, limit int) []T {
 		return items[:limit]
 	}
 	return items
+}
+
+func printEmptyGoalList(beforeFilter int, status string) {
+	if beforeFilter == 0 {
+		fmt.Println("No Goals.")
+		return
+	}
+	fmt.Printf("No Goals match status=%s.\n", strings.ReplaceAll(status, ",", ",status="))
 }
 
 // withStatus keeps the items whose status is one of the comma-separated
@@ -219,12 +236,12 @@ func listCloudSessions(contextOverride string, jsonOut bool, limit int, wide boo
 	if wide {
 		list = control.ListSessionsWithBilling
 	}
-	cloudSessions, err := list()
+	candidates, err := list()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}
-	cloudSessions = withStatus(cloudSessions, status, cloudSessionDisplayStatus)
+	cloudSessions := withStatus(candidates, status, cloudSessionDisplayStatus)
 	cloudSessions = limited(cloudSessions, limit)
 	var costs []*goalCost
 	if wide {
@@ -246,7 +263,7 @@ func listCloudSessions(contextOverride string, jsonOut bool, limit int, wide boo
 		return
 	}
 	if len(cloudSessions) == 0 {
-		fmt.Println("no Goals")
+		printEmptyGoalList(len(candidates), status)
 		return
 	}
 	if wide {
@@ -257,7 +274,7 @@ func listCloudSessions(contextOverride string, jsonOut bool, limit int, wide boo
 	if wide {
 		fmt.Fprintln(w, "ID\tNAME\tSTATUS\tREVISION\tSERVICE\tCLOUD\tINFERENCE")
 	} else {
-		fmt.Fprintln(w, "ID\tNAME\tSTATUS")
+		fmt.Fprintln(w, "ID\tNAME\tSTATUS\tSERVICE")
 	}
 	for index, session := range cloudSessions {
 		serviceURL := optionalSessionString(session.ServiceURL)
@@ -274,10 +291,11 @@ func listCloudSessions(contextOverride string, jsonOut bool, limit int, wide boo
 			)
 			continue
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\n",
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n",
 			session.ID,
 			session.Name,
 			cloudSessionStatusCell(session),
+			serviceURL,
 		)
 	}
 	_ = w.Flush()
@@ -373,7 +391,7 @@ func parseListFilter(kind, raw string) (url.Values, error) {
 			return nil, fmt.Errorf("%s can't be filtered by %q. Use %s.", kind, key, strings.Join(keys, ", "))
 		}
 		if value == "" {
-			return nil, fmt.Errorf("--filter %s needs a value, as in %s=VALUE", key, key)
+			return nil, fmt.Errorf("--filter %s needs a value, as in %s=VALUE.", key, key)
 		}
 		switch {
 		case key == "status":
@@ -381,7 +399,7 @@ func parseListFilter(kind, raw string) (url.Values, error) {
 			// repeated status matches any of them.
 			filters.Set(key, strings.Join(append(filters[key], strings.ToLower(value)), ","))
 		case filters.Has(key):
-			return nil, fmt.Errorf("--filter takes %s once", key)
+			return nil, fmt.Errorf("--filter takes %s only once.", key)
 		default:
 			filters.Set(key, value)
 		}
@@ -400,7 +418,7 @@ func listProposals(control *cloud.Client, filters url.Values, limit int, jsonOut
 		return
 	}
 	if len(proposals) == 0 {
-		fmt.Println("no proposals")
+		fmt.Println("No proposals.")
 		return
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
@@ -414,7 +432,7 @@ func listProposals(control *cloud.Client, filters url.Values, limit int, jsonOut
 func listComments(control *cloud.Client, filters url.Values, limit int, jsonOut bool) {
 	proposalID, goalID := filters.Get("proposal"), filters.Get("goal")
 	if proposalID == "" && goalID == "" {
-		exitUsage("telos list comments requires --filter goal=GOAL or --filter proposal=PROPOSAL")
+		exitUsage("telos list comments requires --filter goal=GOAL or --filter proposal=PROPOSAL.")
 	}
 	comments, err := control.ListComments(filters)
 	if err != nil {
@@ -426,7 +444,7 @@ func listComments(control *cloud.Client, filters url.Values, limit int, jsonOut 
 		return
 	}
 	if len(comments) == 0 {
-		fmt.Println("no comments")
+		fmt.Println("No comments.")
 		return
 	}
 	texts, err := commentTexts(control, proposalID, goalID, comments)

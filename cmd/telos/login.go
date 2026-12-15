@@ -17,7 +17,7 @@ import (
 
 func cmdLogin(args []string) {
 	fs := newCommandFlagSet("login", "telos login [flags]")
-	endpoint := fs.String("endpoint", "", "API endpoint. Defaults to $TELOS_API_ENDPOINT, then saved config, then "+cloud.DefaultAPIEndpoint)
+	endpoint := fs.String("endpoint", "", "API endpoint (default $TELOS_API_ENDPOINT, then the saved config, then "+cloud.DefaultAPIEndpoint+")")
 	parseFlags(fs, args)
 	requireArgCount(fs, 0, "no positional arguments")
 
@@ -36,11 +36,11 @@ func cmdLogin(args []string) {
 	ep = cloud.NormalizeEndpoint(ep)
 	who, loggedIn, err := configuredLogin(ep, cfg)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "error: could not verify existing login: %v\n", err)
+		fmt.Fprintf(os.Stderr, "error: Couldn't verify your existing login: %v\n", err)
 		os.Exit(1)
 	}
 	if loggedIn {
-		fmt.Printf("already logged in to %s as %s\n", ep, who)
+		fmt.Printf("Already logged in to %s as %s.\n", ep, who)
 		return
 	}
 	tok, err := browserLogin(ep)
@@ -56,10 +56,10 @@ func cmdLogin(args []string) {
 		os.Exit(1)
 	}
 	if who, err := loginIdentity(ep, tok); err == nil {
-		fmt.Printf("logged in to %s as %s\n", ep, who)
+		fmt.Printf("Logged in to %s as %s.\n", ep, who)
 		return
 	}
-	fmt.Printf("logged in to %s\n", ep)
+	fmt.Printf("Logged in to %s.\n", ep)
 }
 
 func configuredLogin(endpoint string, cfg *config.Config) (string, bool, error) {
@@ -137,19 +137,27 @@ func browserLogin(endpoint string) (string, error) {
 		case "approved":
 			fmt.Println()
 			if poll.Token == "" {
-				return "", errors.New("login was approved but no token was returned")
+				return "", errors.New("The login was approved, but no token was returned. Run `telos login` again.")
 			}
 			return poll.Token, nil
 		case "denied":
 			fmt.Println()
-			return "", errors.New("login was denied in the browser")
+			return "", errors.New("The login was denied in the browser.")
 		default: // expired, claimed
 			fmt.Println()
-			return "", fmt.Errorf("Login request %s. Run `telos login` again.", poll.Status)
+			return "", fmt.Errorf("%s Run `telos login` again.", loginRequestEnded(poll.Status))
 		}
 	}
 	fmt.Println()
-	return "", errors.New("Approval timed out. Run `telos login` again.")
+	return "", errors.New("The login wasn't approved in time. Run `telos login` again.")
+}
+
+// loginRequestEnded says why a browser login request can no longer complete.
+func loginRequestEnded(status string) string {
+	if status == "claimed" {
+		return "This login request was already used."
+	}
+	return "The login request expired."
 }
 
 func openBrowser(url string) error {

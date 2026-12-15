@@ -139,7 +139,7 @@ To fetch a package locally, for inspection or modification, you can run `telos p
 
 ```console
 $ telos pull @telos/how-to-fish:1.0.2
-pulled @telos/how-to-fish:1.0.2
+Pulled @telos/how-to-fish:1.0.2
 
 Package   @telos/how-to-fish:1.0.2
 Digest    sha256:b474a99a2705e23cf905a484ec6d14ef58b56bbe62e9292783466ec363b5072d

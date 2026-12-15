@@ -19,11 +19,22 @@ import (
 	"github.com/telos-org/telos/internal/bundlelimits"
 )
 
-const installedSkillPathFile = ".telos-skill-path"
+const (
+	installedSkillPathFile = ".telos-skill-path"
+	installationLockFile   = ".telos-install.lock"
+)
+
+type releaseUpdater struct {
+	baseURL string
+	sums    string
+	client  *http.Client
+	dryRun  bool
+}
 
 type installationUpdate struct {
 	Version    string
 	Components []string
+	dryRun     bool
 }
 
 type releaseReplacement struct {
@@ -33,34 +44,47 @@ type releaseReplacement struct {
 	directory bool
 }
 
-func updateInstallation(target, artifact string, manifest cliReleaseManifest, baseURL, sums string, client *http.Client) (installationUpdate, error) {
-	result := installationUpdate{Version: manifest.Version}
-	installDir := filepath.Dir(target)
-	lock, err := os.OpenFile(filepath.Join(installDir, ".telos-install.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+func lockInstallation(installDir string, dryRun bool) (*os.File, error) {
+	flags, mode := os.O_CREATE|os.O_RDWR, syscall.LOCK_EX
+	if dryRun {
+		flags, mode = os.O_RDONLY, syscall.LOCK_SH
+	}
+	lock, err := os.OpenFile(filepath.Join(installDir, installationLockFile), flags, 0o600)
+	if dryRun && os.IsNotExist(err) {
+		// Previews must not create a lock file in a new installation.
+		return nil, nil
+	}
 	if err != nil {
-		return result, fmt.Errorf("cannot lock installation (check directory permissions): %w", err)
+		return nil, fmt.Errorf("Couldn't lock the installation. Check the directory permissions: %w", err)
 	}
-	defer lock.Close()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		return result, fmt.Errorf("another installation update is in progress: %w", err)
+	if err := syscall.Flock(int(lock.Fd()), mode|syscall.LOCK_NB); err != nil {
+		lock.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, fmt.Errorf("Another installation update is in progress. Try again when it finishes.")
+		}
+		return nil, fmt.Errorf("lock installation: %w", err)
 	}
-	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+	return lock, nil
+}
+
+func (u releaseUpdater) update(target, artifact string, manifest cliReleaseManifest) (installationUpdate, error) {
+	result := installationUpdate{Version: manifest.Version, dryRun: u.dryRun}
+	installDir := filepath.Dir(target)
+	lock, err := lockInstallation(installDir, u.dryRun)
+	if err != nil {
+		return result, err
+	}
+	if lock != nil {
+		defer lock.Close()
+	}
 
 	skillTarget, err := installedSkillTarget(installDir)
 	if err != nil {
 		return result, err
 	}
-	skillArtifact := ""
-	for _, skill := range manifest.Skills {
-		if skill.Ref == "@telos/telos-cli:"+strings.TrimPrefix(manifest.Version, "v") {
-			if skill.Artifact != "telos-cli-skill.tar.gz" || skillArtifact != "" {
-				return result, fmt.Errorf("invalid CLI skill artifact in release manifest")
-			}
-			skillArtifact = skill.Artifact
-		}
-	}
-	if skillArtifact == "" {
-		return result, fmt.Errorf("release %s has no matching telos-cli skill", manifest.Version)
+	skillArtifact, err := manifest.skillArtifact()
+	if err != nil {
+		return result, err
 	}
 
 	var replacements []*releaseReplacement
@@ -69,63 +93,83 @@ func updateInstallation(target, artifact string, manifest cliReleaseManifest, ba
 			os.RemoveAll(replacement.stage)
 		}
 	}()
-	stageBinary := func(name, path, artifact string) error {
-		replacement, err := stageReleaseBinary(name, path, artifact, baseURL, sums, client)
-		if replacement != nil {
+	// Keep partially staged files for cleanup even when verification fails.
+	add := func(replacement *releaseReplacement, err error) error {
+		if replacement == nil {
+			return err
+		}
+		if replacement.stage != "" {
 			replacements = append(replacements, replacement)
 		}
-		return err
-	}
-	runtimePath := filepath.Join(installDir, "telosd")
-	if _, err := os.Lstat(runtimePath); err == nil {
-		runtimeTarget, err := cliUpdateTarget(runtimePath)
-		if err != nil {
-			return result, fmt.Errorf("resolve installed telosd: %w", err)
-		}
-		runtimeArtifact := "telosd-" + strings.TrimPrefix(artifact, "telos-")
-		found := false
-		for _, platform := range manifest.Platforms {
-			if platform.Telos == artifact && platform.Telosd == runtimeArtifact {
-				found = true
-			}
-		}
-		if !found {
-			return result, fmt.Errorf("release %s has no matching telosd artifact", manifest.Version)
-		}
-		if err := stageBinary("telosd", runtimeTarget, runtimeArtifact); err != nil {
-			return result, err
-		}
-	} else if !os.IsNotExist(err) {
-		return result, err
-	}
-
-	replacement, err := stageReleaseSkill(skillTarget, skillArtifact, baseURL, sums, client)
-	if replacement != nil {
-		replacements = append(replacements, replacement)
-	}
-	if err != nil {
-		return result, err
-	}
-	pathRecord, err := stageReleaseFile("", filepath.Join(installDir, installedSkillPathFile), []byte(skillTarget+"\n"), 0o644)
-	if pathRecord != nil {
-		replacements = append(replacements, pathRecord)
-	}
-	if err != nil {
-		return result, err
-	}
-	// Replace the CLI last, once every companion artifact has been verified.
-	if err := stageBinary("telos", target, artifact); err != nil {
-		return result, err
-	}
-	if err := installReleaseReplacements(replacements); err != nil {
-		return result, err
-	}
-	for _, replacement := range replacements {
 		if replacement.component != "" {
 			result.Components = append(result.Components, replacement.component)
 		}
+		return err
+	}
+
+	if err := add(u.stageRuntime(installDir, artifact, manifest)); err != nil {
+		return result, err
+	}
+	if err := add(u.stageSkill(skillTarget, skillArtifact)); err != nil {
+		return result, err
+	}
+	if err := add(u.stageSkillPath(installDir, skillTarget)); err != nil {
+		return result, err
+	}
+	// Replace the CLI last, once every companion artifact has been verified.
+	if err := add(u.stageBinary("telos", target, artifact)); err != nil {
+		return result, err
+	}
+	if !u.dryRun {
+		return result, installReleaseReplacements(replacements)
+	}
+	if lock == nil {
+		// The first update creates a persistent lock file before replacing any component.
+		if _, err := os.Stat(filepath.Join(installDir, installationLockFile)); err == nil {
+			return result, fmt.Errorf("An update started during the preview. Run the preview again.")
+		} else if !os.IsNotExist(err) {
+			return result, err
+		}
 	}
 	return result, nil
+}
+
+func (manifest cliReleaseManifest) skillArtifact() (string, error) {
+	ref := "@telos/telos-cli:" + strings.TrimPrefix(manifest.Version, "v")
+	var artifact string
+	for _, skill := range manifest.Skills {
+		if skill.Ref != ref {
+			continue
+		}
+		if skill.Artifact != "telos-cli-skill.tar.gz" || artifact != "" {
+			return "", fmt.Errorf("invalid CLI skill artifact in release manifest")
+		}
+		artifact = skill.Artifact
+	}
+	if artifact == "" {
+		return "", fmt.Errorf("release %s has no matching telos-cli skill", manifest.Version)
+	}
+	return artifact, nil
+}
+
+func (u releaseUpdater) stageRuntime(installDir, artifact string, manifest cliReleaseManifest) (*releaseReplacement, error) {
+	path := filepath.Join(installDir, "telosd")
+	if _, err := os.Lstat(path); os.IsNotExist(err) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	target, err := cliUpdateTarget(path)
+	if err != nil {
+		return nil, fmt.Errorf("resolve installed telosd: %w", err)
+	}
+	runtimeArtifact := "telosd-" + strings.TrimPrefix(artifact, "telos-")
+	for _, platform := range manifest.Platforms {
+		if platform.Telos == artifact && platform.Telosd == runtimeArtifact {
+			return u.stageBinary("telosd", target, runtimeArtifact)
+		}
+	}
+	return nil, fmt.Errorf("release %s has no matching telosd artifact", manifest.Version)
 }
 
 func installedSkillTarget(installDir string) (string, error) {
@@ -147,15 +191,11 @@ func installedSkillTarget(installDir string) (string, error) {
 		}
 		target = filepath.Join(home, ".agents", "skills", "telos-cli")
 	}
-	target, err := filepath.Abs(target)
-	if err != nil {
-		return "", err
-	}
-	return target, nil
+	return filepath.Abs(target)
 }
 
-func stageReleaseBinary(component, target, artifact, baseURL, sums string, client *http.Client) (*releaseReplacement, error) {
-	expected, err := cliReleaseChecksum(sums, artifact)
+func (u releaseUpdater) stageBinary(component, target, artifact string) (*releaseReplacement, error) {
+	expected, err := cliReleaseChecksum(u.sums, artifact)
 	if err != nil {
 		return nil, err
 	}
@@ -174,14 +214,17 @@ func stageReleaseBinary(component, target, artifact, baseURL, sums string, clien
 			return nil, nil
 		}
 	}
+	if u.dryRun {
+		return &releaseReplacement{component: component}, nil
+	}
 	stage, err := os.CreateTemp(filepath.Dir(target), ".telos-update-*")
 	if err != nil {
-		return nil, fmt.Errorf("cannot stage %s update (check directory permissions): %w", component, err)
+		return nil, fmt.Errorf("Couldn't stage the %s update. Check the directory permissions: %w", component, err)
 	}
 	replacement := &releaseReplacement{component: component, target: target, stage: stage.Name()}
 	defer stage.Close()
 	hash := sha256.New()
-	if err := downloadCLIUpdate(client, baseURL+"/"+artifact, io.MultiWriter(stage, hash), 256<<20); err != nil {
+	if err := downloadCLIUpdate(u.client, u.baseURL+"/"+artifact, io.MultiWriter(stage, hash), 256<<20); err != nil {
 		return replacement, err
 	}
 	if !bytes.Equal(hash.Sum(nil), expected) {
@@ -196,7 +239,12 @@ func stageReleaseBinary(component, target, artifact, baseURL, sums string, clien
 	return replacement, stage.Close()
 }
 
-func stageReleaseFile(component, target string, data []byte, mode fs.FileMode) (*releaseReplacement, error) {
+func (u releaseUpdater) stageSkillPath(installDir, skillTarget string) (*releaseReplacement, error) {
+	if u.dryRun {
+		return nil, nil
+	}
+	target := filepath.Join(installDir, installedSkillPathFile)
+	data := []byte(skillTarget + "\n")
 	if existing, err := os.ReadFile(target); err == nil && bytes.Equal(existing, data) {
 		return nil, nil
 	}
@@ -204,12 +252,12 @@ func stageReleaseFile(component, target string, data []byte, mode fs.FileMode) (
 	if err != nil {
 		return nil, err
 	}
-	replacement := &releaseReplacement{component: component, target: target, stage: stage.Name()}
+	replacement := &releaseReplacement{target: target, stage: stage.Name()}
 	defer stage.Close()
 	if _, err := stage.Write(data); err != nil {
 		return replacement, err
 	}
-	if err := stage.Chmod(mode); err != nil {
+	if err := stage.Chmod(0o644); err != nil {
 		return replacement, err
 	}
 	if err := stage.Sync(); err != nil {
@@ -218,7 +266,7 @@ func stageReleaseFile(component, target string, data []byte, mode fs.FileMode) (
 	return replacement, stage.Close()
 }
 
-func stageReleaseSkill(target, artifact, baseURL, sums string, client *http.Client) (*releaseReplacement, error) {
+func (u releaseUpdater) stageSkill(target, artifact string) (*releaseReplacement, error) {
 	if _, err := os.Lstat(target); err == nil {
 		resolved, err := filepath.EvalSymlinks(target)
 		if err != nil {
@@ -228,24 +276,38 @@ func stageReleaseSkill(target, artifact, baseURL, sums string, client *http.Clie
 	} else if !os.IsNotExist(err) {
 		return nil, err
 	}
-	expected, err := cliReleaseChecksum(sums, artifact)
+	expected, err := cliReleaseChecksum(u.sums, artifact)
 	if err != nil {
 		return nil, err
 	}
 	var data bytes.Buffer
-	if err := downloadCLIUpdate(client, baseURL+"/"+artifact, &data, bundlelimits.MaxCompressedBytes); err != nil {
+	if err := downloadCLIUpdate(u.client, u.baseURL+"/"+artifact, &data, bundlelimits.MaxCompressedBytes); err != nil {
 		return nil, err
 	}
 	hash := sha256.Sum256(data.Bytes())
 	if !bytes.Equal(hash[:], expected) {
 		return nil, fmt.Errorf("Checksum verification failed for %s. Your installed components are unchanged.", artifact)
 	}
-	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+	stageDir := filepath.Dir(target)
+	if u.dryRun {
+		// Keep the comparison tree outside the installed skill, even with a custom TMPDIR.
+		stageDir, err = filepath.EvalSymlinks(os.TempDir())
+		if err != nil {
+			return nil, err
+		}
+		stageDir, err = filepath.Abs(stageDir)
+		if err != nil {
+			return nil, err
+		}
+		if rel, err := filepath.Rel(target, stageDir); err == nil && filepath.IsLocal(rel) {
+			return nil, fmt.Errorf("TMPDIR points inside the installed telos-cli skill (%s). Set TMPDIR to a directory outside the skill.", stageDir)
+		}
+	} else if err := os.MkdirAll(stageDir, 0o755); err != nil {
 		return nil, err
 	}
-	stage, err := os.MkdirTemp(filepath.Dir(target), ".telos-update-*")
+	stage, err := os.MkdirTemp(stageDir, ".telos-update-*")
 	if err != nil {
-		return nil, fmt.Errorf("cannot stage skill update (check directory permissions): %w", err)
+		return nil, fmt.Errorf("Couldn't stage the skill update. Check the directory permissions: %w", err)
 	}
 	replacement := &releaseReplacement{component: "telos-cli skill", target: target, stage: stage, directory: true}
 	if err := os.Chmod(stage, 0o755); err != nil {
