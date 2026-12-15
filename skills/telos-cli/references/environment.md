@@ -99,7 +99,7 @@ By default, a Goal's service is private. Telos checks who is trying to access it
 
 ### Authentication
 
-There are two ways to prove who you are.
+There are two ways to establish your identity.
 
 In a browser, sign in with Telos. Visitors who aren't signed in are sent to sign in, then returned to the page they asked for. A sign-in lasts 8 hours.
 
