@@ -34,10 +34,11 @@ Telos follows a strict networking model, with limited ingress and egress by defa
 
 ### Ingress
 
-The only entry points into a Goal's environment are:
+The only entry point into a Goal's environment is the product API or UI, accessed through the managed hostname (`<name>-<id>.usetelos.ai`, where `<id>` is the Goal ID without `g_`, like `reading-list-c7d2f0a4e8.usetelos.ai`).
 
-- the product API or UI, accessed through the managed hostname (`<name>-<id>.usetelos.ai`, where `<id>` is the Goal ID without `g_`, like `reading-list-c7d2f0a4e8.usetelos.ai`)
-- the administration dashboard, accessed via the web UI and restricted to workspace administrators.
+A Goal's service is private by default: only workspace members and people invited to the Goal can open it, after signing in to Telos. Programs send a Goal access token, created on the Goal's dashboard, in the `Telos-Token` header. Workspace owners and admins can make a Goal public in its settings, so anyone can open its service and read its spec.
+
+A private service knows who each visitor is and their role (`owner`, `admin`, `member`, or the level they were invited with), so the spec can give roles different permissions. Don't ask for a login of your own: a spec that asks the agents to build sign-in, or that gives roles different permissions on a public service, is blocked.
 
 ### Egress
 
