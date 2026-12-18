@@ -101,7 +101,6 @@ type SessionRecord struct {
 	// thinking: workspace admins only.
 	CanChangeSettings bool    `json:"can_change_settings"`
 	ServiceURL        *string `json:"service_url,omitempty"`
-	DashboardURL      *string `json:"dashboard_url,omitempty"`
 	// FailureReason is the raw lifecycle error; only --json shows it.
 	FailureReason *string `json:"failure_reason,omitempty"`
 	CreatedAt     string  `json:"created_at"`

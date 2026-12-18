@@ -235,6 +235,7 @@ func (fs *FileStore) createLocked(req SessionCreateRequest) (*Session, error) {
 		Config:                   buildConfig(req),
 		InferenceModelDefinition: req.ModelDefinition,
 		InferenceConnection:      req.InferenceConnection,
+		ServiceAccess:            req.ServiceAccess,
 		Provenance:               provenance,
 		PackageDigest:            prepared.PackageDigest,
 		ApplyPackageLock:         prepared.ApplyPackageLock,
@@ -579,6 +580,9 @@ func (fs *FileStore) createRequestForSpecUpdate(req SessionSpecUpdateRequest, ki
 			return SessionCreateRequest{}, err
 		}
 	}
+	if a := req.ServiceAccess; a != nil && *a != "private" && *a != "public" {
+		return SessionCreateRequest{}, fmt.Errorf("service_access must be private or public: %w", ErrInvalidSession)
+	}
 	if packagePath == "" && packageDigest != "" {
 		resolved, err := fs.packagePathForDigest(packageDigest)
 		if err != nil {
@@ -596,6 +600,9 @@ func (fs *FileStore) createRequestForSpecUpdate(req SessionSpecUpdateRequest, ki
 	if in := req.Inference; in != nil {
 		createReq.Model, createReq.Thinking, createReq.InferenceGeneration = in.Model, in.Thinking, in.Generation
 		createReq.ModelDefinition, createReq.InferenceConnection = in.ModelDefinition, in.Connection
+	}
+	if req.ServiceAccess != nil {
+		createReq.ServiceAccess = *req.ServiceAccess
 	}
 	if packagePath != "" {
 		createReq.PackagePath, createReq.PackageDigest = packagePath, packageDigest
@@ -662,6 +669,16 @@ func (fs *FileStore) updateSpecByIDLocked(id string, req SessionSpecUpdateReques
 		if in := req.Inference; in != nil && in.Generation > m.Config.InferenceGeneration {
 			m.Config.InferenceGeneration, m.Config.Model, m.Config.Thinking = in.Generation, in.Model, in.Thinking
 			m.InferenceModelDefinition, m.InferenceConnection = in.ModelDefinition, in.Connection
+		}
+		if a := req.ServiceAccess; a != nil && *a != m.ServiceAccess {
+			// The first value is no change: the agents read it with their task.
+			first := m.ServiceAccess == ""
+			m.ServiceAccess = *a
+			if !first {
+				if err := fs.noteServiceAccess(id, m); err != nil {
+					return err
+				}
+			}
 		}
 		previousVersion = ptrOr(m.CurrentSpecVersion, 1)
 		previousPackageDigest = strValue(m.PackageDigest)
@@ -958,7 +975,7 @@ func (fs *FileStore) Stop(id string) (*Session, error) {
 // transcript and evidence; Text is the transcript entry after its Source.
 type NoteEvent struct {
 	Where    SpecUpdateEvent
-	Source   string // pause or resume
+	Source   string // pause, resume, or settings
 	Operator string
 	Message  string
 	Text     string
@@ -1113,6 +1130,21 @@ func (fs *FileStore) leaveNote(id string, m *Manifest, source string, note Note,
 	event := NoteEvent{Where: specUpdateEvent(id, m, SpecUpdateEvent{}), Source: source, Operator: note.Operator, Message: note.Message, Text: text}
 	if err := fs.OnNote(event); err != nil {
 		return fmt.Errorf("write the %s note: %w", source, err)
+	}
+	return nil
+}
+
+// noteServiceAccess tells the agents the goal's service changed between
+// private and public, so they check the spec against it again: the reconciler
+// wakes them after every spec request, even one that leaves the spec as is.
+func (fs *FileStore) noteServiceAccess(id string, m *Manifest) error {
+	if fs.OnNote == nil {
+		return nil
+	}
+	text := fmt.Sprintf("A person made this goal's service %s at %s.", m.ServiceAccess, noteTime())
+	event := NoteEvent{Where: specUpdateEvent(id, m, SpecUpdateEvent{}), Source: "settings", Text: text}
+	if err := fs.OnNote(event); err != nil {
+		return fmt.Errorf("write the service access note: %w", err)
 	}
 	return nil
 }
@@ -1311,6 +1343,7 @@ func (fs *FileStore) deriveSessionWithEvidence(id string, m *Manifest, includeEv
 		Reconciliation:        deriveReconciliation(m),
 		Issue:                 m.Issue,
 		Paused:                m.Paused,
+		ServiceAccess:         m.ServiceAccess,
 		Exec:                  true,
 		AgentsRunning:         m.Intervention != nil && fs.agentsRunning(id),
 	}
@@ -1331,12 +1364,6 @@ func (fs *FileStore) deriveSessionWithEvidence(id string, m *Manifest, includeEv
 		s.Error = last.Error
 	}
 	applySessionEvidenceSummary(&s)
-
-	if activeWorkspaceExists {
-		if doc, ok := readDashboardDoc(activeWorkspacePath); ok {
-			s.DashboardDoc = &doc
-		}
-	}
 
 	return &s, nil
 }
@@ -2529,40 +2556,6 @@ func buildConfig(req SessionCreateRequest) SessionConfig {
 func fileExists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
-}
-
-// dashboardDocFilename is the well-known workspace file where an agent
-// authors its OpenUI dashboard document; the cloud control plane mirrors it
-// onto the deployment record as dashboard_doc.
-const dashboardDocFilename = "dashboard.oui"
-
-// maxDashboardDocBytes matches the control plane's cap; larger files are
-// treated as absent rather than bloating every sessions response.
-const maxDashboardDocBytes = 256 << 10
-
-// readDashboardDoc reports the workspace dashboard doc. A present-but-empty
-// file is a meaningful value (it retracts a previously published doc), so the
-// boolean — not the string — signals absence.
-func readDashboardDoc(workspacePath string) (string, bool) {
-	path := filepath.Join(workspacePath, dashboardDocFilename)
-	file, err := openDashboardDocFile(path)
-	if err != nil {
-		return "", false
-	}
-	defer file.Close()
-
-	openedInfo, err := file.Stat()
-	if err != nil || !openedInfo.Mode().IsRegular() || openedInfo.Size() > maxDashboardDocBytes {
-		return "", false
-	}
-	// Read from the same descriptor we inspected and keep the read bounded in
-	// case the file grows after Stat. Reading one extra byte distinguishes an
-	// exactly-at-limit document from an oversized one.
-	data, err := io.ReadAll(io.LimitReader(file, maxDashboardDocBytes+1))
-	if err != nil || len(data) > maxDashboardDocBytes {
-		return "", false
-	}
-	return string(data), true
 }
 
 func strPtr(s string) *string {

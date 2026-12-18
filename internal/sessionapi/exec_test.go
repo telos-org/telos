@@ -513,3 +513,42 @@ func TestPausingAgainKeepsThePauseWindowsCommands(t *testing.T) {
 		t.Fatalf("the resume note lost the command:\n%s", note)
 	}
 }
+
+func TestAgentsHearWhenTheServiceChangesAccess(t *testing.T) {
+	srv, store := newBearerTestServer(t, "operator-token")
+	t.Cleanup(srv.Close)
+	var notes []string
+	store.OnNote = func(event sessionapi.NoteEvent) error {
+		notes = append(notes, event.Source+": "+event.Text)
+		return nil
+	}
+	put := func(access string) (int, string) {
+		body := `{"spec_markdown":"---\nversion: 0.1.0\nname: shop\nplatform: cloud\n---\n# Shop\n"`
+		if access != "" {
+			body += `,"service_access":"` + access + `"`
+		}
+		body += "}"
+		return operatorCall(t, srv, "PUT", "/api/sessions/shop/spec", body)
+	}
+
+	// Created without access, then told it, then told it again, then switched.
+	for _, access := range []string{"", "private", "private", "public"} {
+		if code, body := put(access); code != http.StatusOK && code != http.StatusCreated {
+			t.Fatalf("put %s = %d %s", access, code, body)
+		}
+	}
+	if code, _ := put("everyone"); code != http.StatusBadRequest {
+		t.Fatalf("unknown access = %d, want 400", code)
+	}
+
+	if len(notes) != 1 || !strings.HasPrefix(notes[0], "settings: A person made this goal's service public at ") {
+		t.Fatalf("notes = %q, want one for going public", notes)
+	}
+	ids, _ := filepath.Glob(filepath.Join(store.Root, "*", "session.json"))
+	if len(ids) != 1 {
+		t.Fatalf("sessions = %v", ids)
+	}
+	if m, err := sessionapi.ReadManifest(ids[0]); err != nil || m.ServiceAccess != "public" {
+		t.Fatalf("stored access = %q %v", m.ServiceAccess, err)
+	}
+}
