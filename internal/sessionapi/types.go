@@ -448,7 +448,9 @@ type SessionListItem struct {
 	Reconciliation *SessionReconciliation `json:"reconciliation,omitempty"`
 	Issue          *Issue                 `json:"issue,omitempty"`
 	// Paused is always sent, so callers can tell runtimes that support pausing.
-	Paused        bool   `json:"paused"`
+	Paused bool `json:"paused"`
+	// ServiceAccess is always sent, so Cloud's list check matches the detail.
+	ServiceAccess string `json:"service_access"`
 	Exec          bool   `json:"exec"`
 	AgentsRunning bool   `json:"agents_running,omitempty"`
 	PauseID       string `json:"pause_id,omitempty"`
@@ -488,6 +490,7 @@ func SessionListItemFromSession(session Session) SessionListItem {
 		Reconciliation:     session.Reconciliation,
 		Issue:              session.Issue,
 		Paused:             session.Paused,
+		ServiceAccess:      session.ServiceAccess,
 		Exec:               session.Exec,
 		AgentsRunning:      session.AgentsRunning,
 		PauseID:            session.PauseID,
@@ -514,6 +517,7 @@ func (item SessionListItem) AsSession() Session {
 		Reconciliation:     item.Reconciliation,
 		Issue:              item.Issue,
 		Paused:             item.Paused,
+		ServiceAccess:      item.ServiceAccess,
 		Exec:               item.Exec,
 		AgentsRunning:      item.AgentsRunning,
 		PauseID:            item.PauseID,

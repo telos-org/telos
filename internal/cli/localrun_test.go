@@ -204,6 +204,7 @@ func TestRootVerifierBlockIsRecordedUnlessTheSpecChanged(t *testing.T) {
 		{"current spec", ""},
 		{"spec replaced during the check", "during"},
 		{"resumed check of a replaced spec", "before"},
+		{"service made private during the check", "access"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -215,6 +216,7 @@ func TestRootVerifierBlockIsRecordedUnlessTheSpecChanged(t *testing.T) {
 			path := filepath.Join(session.SessionDir, "session.json")
 			if _, err := sessionapi.MutateManifest(path, func(m *sessionapi.Manifest) error {
 				m.SessionKind = sessionapi.KindController
+				m.ServiceAccess = "public"
 				if tc.replaced == "before" { // an unfinished check of v1 resumes after v2 was applied
 					m.Epochs = append(m.Epochs, sessionapi.NewEpoch(m, len(m.Epochs)+1, "2026-01-01T00:00:00.000Z", nil))
 					m.CurrentSpecVersion = new(2)
@@ -238,6 +240,14 @@ func TestRootVerifierBlockIsRecordedUnlessTheSpecChanged(t *testing.T) {
 				if verifierTurns == 1 && tc.replaced == "during" { // the author applies a new version meanwhile
 					if _, err := sessionapi.MutateManifest(path, func(m *sessionapi.Manifest) error {
 						m.CurrentSpecVersion = new(2)
+						return nil
+					}); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if verifierTurns == 1 && tc.replaced == "access" { // a person makes the service private meanwhile
+					if _, err := sessionapi.MutateManifest(path, func(m *sessionapi.Manifest) error {
+						m.ServiceAccess = "private"
 						return nil
 					}); err != nil {
 						t.Fatal(err)

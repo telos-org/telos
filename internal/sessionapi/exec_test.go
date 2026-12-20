@@ -551,4 +551,65 @@ func TestAgentsHearWhenTheServiceChangesAccess(t *testing.T) {
 	if m, err := sessionapi.ReadManifest(ids[0]); err != nil || m.ServiceAccess != "public" {
 		t.Fatalf("stored access = %q %v", m.ServiceAccess, err)
 	}
+
+	// The list carries access too, so Cloud's check of it sends nothing new.
+	code, body := operatorCall(t, srv, "GET", "/api/sessions", "")
+	var list sessionapi.SessionListResponse
+	if err := json.Unmarshal([]byte(body), &list); code != http.StatusOK || err != nil || len(list.Sessions) != 1 || list.Sessions[0].ServiceAccess != "public" {
+		t.Fatalf("list = %d %s %v", code, body, err)
+	}
+	if code, _ := put("public"); code != http.StatusOK || len(notes) != 1 {
+		t.Fatalf("unchanged access = %d, notes %q", code, notes)
+	}
+}
+
+func TestSwitchingServiceAccessClearsABlockButKeepsAPause(t *testing.T) {
+	srv, store := newBearerTestServer(t, "operator-token")
+	t.Cleanup(srv.Close)
+	put := func(access string) {
+		t.Helper()
+		body := `{"spec_markdown":"---\nversion: 0.1.0\nname: shop\nplatform: cloud\n---\n# Shop\n","service_access":"` + access + `"}`
+		if code, body := operatorCall(t, srv, "PUT", "/api/sessions/shop/spec", body); code != http.StatusOK && code != http.StatusCreated {
+			t.Fatalf("put %s = %d %s", access, code, body)
+		}
+	}
+	put("public")
+	ids, _ := filepath.Glob(filepath.Join(store.Root, "*", "session.json"))
+	if len(ids) != 1 {
+		t.Fatalf("sessions = %v", ids)
+	}
+	hold := func(paused bool) {
+		t.Helper()
+		if _, err := sessionapi.MutateManifest(ids[0], func(m *sessionapi.Manifest) error {
+			m.Paused = paused
+			m.Issue = sessionapi.NewIssue(sessionapi.IssueBlocked, sessionapi.ReasonSpecUnsatisfiable, "Visitors have no role while public.", time.Now())
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func() *sessionapi.Manifest {
+		t.Helper()
+		m, err := sessionapi.ReadManifest(ids[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+
+	hold(false)
+	put("public")
+	if !read().Issue.Blocked() {
+		t.Fatal("an unchanged access cleared the block")
+	}
+	put("private")
+	if m := read(); m.Issue != nil || m.OnHold() {
+		t.Fatalf("the block of the public service outlived going private: %+v", m.Issue)
+	}
+
+	hold(true)
+	put("public")
+	if m := read(); m.Issue != nil || !m.Paused {
+		t.Fatalf("issue %+v, paused %v: want the block cleared and the pause kept", m.Issue, m.Paused)
+	}
 }

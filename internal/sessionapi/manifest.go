@@ -163,7 +163,8 @@ func (m *Manifest) Accepted() bool {
 	return r != nil && r.State == ReconciliationAccepted
 }
 
-// Blocked reports a block, which only Resume or a new spec version clears.
+// Blocked reports a block, which only Resume, a new spec version or a switch
+// of service access clears.
 func (i *Issue) Blocked() bool {
 	return i != nil && i.Status == IssueBlocked
 }
@@ -205,6 +206,7 @@ type Epoch struct {
 	Revision         *string `json:"revision,omitempty"`
 	PackageDigest    *string `json:"package_digest,omitempty"`
 	SpecSHA256       string  `json:"spec_sha256,omitempty"`
+	ServiceAccess    string  `json:"service_access,omitempty"`
 	CompletionReason *string `json:"completion_reason,omitempty"`
 	VerifierConceded *bool   `json:"verifier_conceded,omitempty"`
 	CheckpointSaved  *bool   `json:"checkpoint_saved,omitempty"`
@@ -480,6 +482,7 @@ func NewEpoch(manifest *Manifest, id int, startedAt string, runner *Runner) Epoc
 	epoch.SpecVersion = clonePtr(manifest.CurrentSpecVersion)
 	epoch.Revision = clonePtr(manifest.CurrentRevision)
 	epoch.PackageDigest = clonePtr(manifest.PackageDigest)
+	epoch.ServiceAccess = manifest.ServiceAccess
 	epoch.SpecSHA256 = specSHA256ForVersion(
 		manifest.SpecVersions,
 		manifest.CurrentSpecVersion,

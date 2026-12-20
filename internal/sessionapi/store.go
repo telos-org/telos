@@ -675,6 +675,11 @@ func (fs *FileStore) updateSpecByIDLocked(id string, req SessionSpecUpdateReques
 			first := m.ServiceAccess == ""
 			m.ServiceAccess = *a
 			if !first {
+				// The verifier judged the spec against the old access, so its
+				// block may no longer hold. Pauses are separate and stay.
+				if m.Issue.Blocked() {
+					m.Issue = nil
+				}
 				if err := fs.noteServiceAccess(id, m); err != nil {
 					return err
 				}
