@@ -46,6 +46,6 @@ func (e *sessionInferenceExecutor) ExecuteTurn(task, role string, ts *game.TurnS
 
 // serviceAccessNotes close the task with who may open the goal's service.
 var serviceAccessNotes = map[string]string{
-	"private": "\n\n## Service access\n\nThis goal's service is private: Telos signs every visitor in and names them in the `Telos-User` header.\n",
-	"public":  "\n\n## Service access\n\nThis goal's service is public: visitors are not signed in and carry no `Telos-User` header. Rules that give roles different permissions cannot apply; if the spec has them, the goal is blocked until it is private again.\n",
+	sessionapi.ServicePrivate: "\n\n## Service access\n\nThis goal's service is private: Telos signs every visitor in and names them in the `Telos-User` header.\n",
+	sessionapi.ServicePublic:  "\n\n## Service access\n\nThis goal's service is public: visitors are not signed in and carry no `Telos-User` header. Rules that give roles different permissions cannot apply; if the spec has them, the goal is blocked until it is private again.\n",
 }

@@ -140,7 +140,7 @@ func runSessionWorker(
 				completedDesired = completed
 			}
 			current, err := LoadWorkerManifest(sessionDir)
-			if err == nil && !current.Desired.Equal(completedDesired) {
+			if err == nil && !completedDesired.StillApplies(current.Desired) {
 				drainWake(wake)
 				if stopRequested(stop) {
 					return 0, nil
@@ -240,39 +240,27 @@ func stopRequested(stop <-chan os.Signal) bool {
 	}
 }
 
-// LoadCompletedEpochDesired returns the immutable desired identity bound to
-// the most recently completed epoch. Legacy epochs do not carry this identity.
-func LoadCompletedEpochDesired(sessionDir string) (DesiredState, bool, error) {
+// LoadCompletedEpochDesired returns the setup the most recently completed
+// epoch checked. Legacy epochs do not carry this identity.
+func LoadCompletedEpochDesired(sessionDir string) (sessionapi.Setup, bool, error) {
 	m, err := sessionapi.ReadManifest(filepath.Join(sessionDir, "session.json"))
 	if err != nil {
-		return DesiredState{}, false, fmt.Errorf("read worker manifest: %w", err)
+		return sessionapi.Setup{}, false, fmt.Errorf("read worker manifest: %w", err)
 	}
 	epoch := m.LastEpoch()
 	if epoch == nil || epoch.FinishedAt == nil || epoch.SpecVersion == nil {
-		return DesiredState{}, false, nil
+		return sessionapi.Setup{}, false, nil
 	}
-	return DesiredState{
-		SpecVersion:   *epoch.SpecVersion,
-		PackageDigest: strValue(epoch.PackageDigest),
-	}, true, nil
+	return epoch.Setup(), true, nil
 }
 
 type WorkerManifest struct {
 	Kind     sessionapi.SessionKind
 	Interval time.Duration
-	Desired  DesiredState
+	Desired  sessionapi.Setup
 	OnHold   bool
 	Accepted bool
 	Stopped  bool
-}
-
-type DesiredState struct {
-	SpecVersion   int
-	PackageDigest string
-}
-
-func (d DesiredState) Equal(other DesiredState) bool {
-	return d.SpecVersion == other.SpecVersion && d.PackageDigest == other.PackageDigest
 }
 
 func LoadWorkerManifest(sessionDir string) (WorkerManifest, error) {
@@ -289,10 +277,7 @@ func LoadWorkerManifest(sessionDir string) (WorkerManifest, error) {
 		OnHold:   root.OnHold(),
 		Accepted: m.Accepted(),
 		Stopped:  m.IsStopped(),
-		Desired: DesiredState{
-			SpecVersion:   intValue(m.CurrentSpecVersion),
-			PackageDigest: strValue(m.PackageDigest),
-		},
+		Desired:  m.Setup(),
 	}
 	if len(m.Specs) == 0 {
 		return manifest, nil
@@ -373,18 +358,4 @@ func wakeParent(sessionDir string) {
 	}
 	parentDir := filepath.Join(filepath.Dir(sessionDir), *manifest.ParentSessionID)
 	_ = sessionworker.Wake(parentDir)
-}
-
-func strValue(value *string) string {
-	if value == nil {
-		return ""
-	}
-	return *value
-}
-
-func intValue(value *int) int {
-	if value == nil {
-		return 0
-	}
-	return *value
 }

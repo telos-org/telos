@@ -580,7 +580,7 @@ func (fs *FileStore) createRequestForSpecUpdate(req SessionSpecUpdateRequest, ki
 			return SessionCreateRequest{}, err
 		}
 	}
-	if a := req.ServiceAccess; a != nil && *a != "private" && *a != "public" {
+	if a := req.ServiceAccess; a != nil && !validServiceAccess(*a) {
 		return SessionCreateRequest{}, fmt.Errorf("service_access must be private or public: %w", ErrInvalidSession)
 	}
 	if packagePath == "" && packageDigest != "" {
@@ -670,19 +670,9 @@ func (fs *FileStore) updateSpecByIDLocked(id string, req SessionSpecUpdateReques
 			m.Config.InferenceGeneration, m.Config.Model, m.Config.Thinking = in.Generation, in.Model, in.Thinking
 			m.InferenceModelDefinition, m.InferenceConnection = in.ModelDefinition, in.Connection
 		}
-		if a := req.ServiceAccess; a != nil && *a != m.ServiceAccess {
-			// The first value is no change: the agents read it with their task.
-			first := m.ServiceAccess == ""
-			m.ServiceAccess = *a
-			if !first {
-				// The verifier judged the spec against the old access, so its
-				// block may no longer hold. Pauses are separate and stay.
-				if m.Issue.Blocked() {
-					m.Issue = nil
-				}
-				if err := fs.noteServiceAccess(id, m); err != nil {
-					return err
-				}
+		if a := req.ServiceAccess; a != nil {
+			if err := fs.setServiceAccess(id, m, *a); err != nil {
+				return err
 			}
 		}
 		previousVersion = ptrOr(m.CurrentSpecVersion, 1)
@@ -1118,9 +1108,7 @@ func handoffSummary(in *Intervention) string {
 	return summary
 }
 
-// leaveNote writes a person's note for the agents, through OnNote, as an
-// entry in the transcript and an event in the evidence. If it fails, the
-// caller changes nothing.
+// leaveNote writes a person's pause or resume note for the agents.
 func (fs *FileStore) leaveNote(id string, m *Manifest, source string, note Note, now, extra string) error {
 	// The agents learn what a person did and said, not who they are: the
 	// operator goes only to the evidence, for the people reading it.
@@ -1129,27 +1117,19 @@ func (fs *FileStore) leaveNote(id string, m *Manifest, source string, note Note,
 	if extra != "" {
 		text += "\n\n" + extra
 	}
-	if fs.OnNote == nil {
-		return nil
-	}
-	event := NoteEvent{Where: specUpdateEvent(id, m, SpecUpdateEvent{}), Source: source, Operator: note.Operator, Message: note.Message, Text: text}
-	if err := fs.OnNote(event); err != nil {
-		return fmt.Errorf("write the %s note: %w", source, err)
-	}
-	return nil
+	return fs.writeNote(id, m, NoteEvent{Source: source, Operator: note.Operator, Message: note.Message, Text: text})
 }
 
-// noteServiceAccess tells the agents the goal's service changed between
-// private and public, so they check the spec against it again: the reconciler
-// wakes them after every spec request, even one that leaves the spec as is.
-func (fs *FileStore) noteServiceAccess(id string, m *Manifest) error {
+// writeNote sends a note for the agents through OnNote, as an entry in the
+// transcript and an event in the evidence. If it fails, the caller changes
+// nothing.
+func (fs *FileStore) writeNote(id string, m *Manifest, event NoteEvent) error {
 	if fs.OnNote == nil {
 		return nil
 	}
-	text := fmt.Sprintf("A person made this goal's service %s at %s.", m.ServiceAccess, noteTime())
-	event := NoteEvent{Where: specUpdateEvent(id, m, SpecUpdateEvent{}), Source: "settings", Text: text}
+	event.Where = specUpdateEvent(id, m, SpecUpdateEvent{})
 	if err := fs.OnNote(event); err != nil {
-		return fmt.Errorf("write the service access note: %w", err)
+		return fmt.Errorf("write the %s note: %w", event.Source, err)
 	}
 	return nil
 }
@@ -1418,15 +1398,14 @@ func deriveReconciliation(m *Manifest) *SessionReconciliation {
 	if m == nil || m.CurrentSpecVersion == nil {
 		return nil
 	}
-	version := *m.CurrentSpecVersion
+	current := m.Setup()
 	reconciliation := &SessionReconciliation{
-		PackageDigest: ptrOr(m.PackageDigest, ""),
+		PackageDigest: current.PackageDigest,
 		State:         ReconciliationPending,
 	}
 	for i := len(m.Epochs) - 1; i >= 0; i-- {
 		epoch := &m.Epochs[i]
-		if ptrOr(epoch.SpecVersion, 0) != version ||
-			ptrOr(epoch.PackageDigest, "") != reconciliation.PackageDigest {
+		if !epoch.Setup().StillApplies(current) {
 			continue
 		}
 		if epoch.FinishedAt == nil || epoch.Result == nil {

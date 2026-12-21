@@ -101,15 +101,6 @@ func TestWorkerManifestReadsDesiredState(t *testing.T) {
 	}
 }
 
-func TestDesiredStateIncludesSpecVersion(t *testing.T) {
-	before := DesiredState{SpecVersion: 1, PackageDigest: "sha256:same"}
-	after := DesiredState{SpecVersion: 2, PackageDigest: "sha256:same"}
-
-	if before.Equal(after) {
-		t.Fatal("desired state should change when only spec version changes")
-	}
-}
-
 func TestLoadCompletedEpochDesiredUsesBoundIdentity(t *testing.T) {
 	sessionDir := writeWorkerManifest(t, map[string]any{
 		"session_kind":         "controller",
@@ -409,17 +400,14 @@ func TestVerifierBlockHoldsRootUntilResume(t *testing.T) {
 
 func TestLiftedHoldKeepsAnAcceptedGoalOnItsSchedule(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		accepted := map[string]any{
-			"id": 1, "started_at": "t", "finished_at": "t", "result": "completed", "spec_version": 1,
-			"completion_reason": "verifier_conceded", "verifier_conceded": true, "checkpoint_saved": true,
-		}
+		accepted := acceptedEpoch(1, sessionapi.Setup{SpecVersion: 1})
 		interrupted := map[string]any{"id": 2, "started_at": "t", "finished_at": "t", "result": sessionapi.EpochHeld, "spec_version": 1}
 		sessionDir := writeWorkerManifest(t, map[string]any{
 			"session_kind":         "controller",
 			"paused":               true,
 			"current_spec_version": 1,
 			"specs":                []map[string]any{{"name": "demo", "interval_seconds": 3600}},
-			"epochs":               []map[string]any{accepted, interrupted},
+			"epochs":               []any{accepted, interrupted},
 		})
 		wake, stop := make(chan os.Signal, 1), make(chan os.Signal, 1)
 		var attempts atomic.Int32
@@ -451,17 +439,102 @@ func TestLiftedHoldKeepsAnAcceptedGoalOnItsSchedule(t *testing.T) {
 	})
 }
 
+func TestResumeAfterAnAccessSwitchRunsOneFreshCheck(t *testing.T) {
+	const spec = "---\nversion: 0.1.0\nname: demo\nplatform: cloud\ninterval: 1h\n---\n# Demo\n"
+	for _, tc := range []struct {
+		name         string
+		epochAccess  string // what the accepted check ran under; empty = before the field
+		switchTo     string // what the owner chose while paused; empty = no switch
+		checksAtOnce int32
+	}{
+		{"switched private to public", "private", "public", 1},
+		{"switched public to private", "public", "private", 1},
+		{"access unchanged", "private", "", 0},
+		{"check from before access was recorded", "", "", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				store := sessionapi.NewFileStore(t.TempDir(), sessionapi.RuntimeCloud)
+				// Cloud's spec request: the same spec, with the goal's access.
+				put := func(access string) string {
+					t.Helper()
+					resp, err := store.UpdateSpec("demo", sessionapi.SessionSpecUpdateRequest{SpecMarkdown: spec, ServiceAccess: &access})
+					if err != nil {
+						t.Fatal(err)
+					}
+					return resp.Session.SessionID
+				}
+				access := tc.epochAccess
+				if access == "" {
+					access = sessionapi.ServicePrivate
+				}
+				id := put(access)
+				sessionDir := filepath.Join(store.Root, id)
+				manifestPath := filepath.Join(sessionDir, "session.json")
+				// The goal was accepted, then paused.
+				if _, err := sessionapi.MutateManifest(manifestPath, func(m *sessionapi.Manifest) error {
+					checked := m.Setup()
+					checked.ServiceAccess = tc.epochAccess
+					m.Paused = true
+					m.Epochs = []sessionapi.Epoch{acceptedEpoch(1, checked)}
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+				wake, stop := make(chan os.Signal, 1), make(chan os.Signal, 1)
+				var attempts atomic.Int32
+				done := make(chan struct{})
+				go func() {
+					defer close(done)
+					_, _ = runSessionWorker(sessionDir, false, func(string) (*game.PVGResult, error) {
+						n := attempts.Add(1)
+						// The check accepts the goal as it now stands.
+						_, err := sessionapi.MutateManifest(manifestPath, func(m *sessionapi.Manifest) error {
+							m.Epochs = append(m.Epochs, acceptedEpoch(int(n)+1, m.Setup()))
+							return nil
+						})
+						return &game.PVGResult{GameResult: game.GameSuccess}, err
+					}, wake, stop)
+				}()
+				synctest.Wait()
+				if tc.switchTo != "" {
+					// The owner switches access while the goal is paused.
+					put(tc.switchTo)
+					time.Sleep(10 * holdRecheckInterval)
+					synctest.Wait()
+					if attempts.Load() != 0 {
+						t.Fatalf("a switch during a pause started a check: %d attempts", attempts.Load())
+					}
+				}
+				if _, err := store.Pause(id, false, sessionapi.Note{}); err != nil {
+					t.Fatal(err)
+				}
+				time.Sleep(59 * time.Minute)
+				synctest.Wait()
+				if attempts.Load() != tc.checksAtOnce {
+					t.Fatalf("checks in the hour after resume: %d, want %d", attempts.Load(), tc.checksAtOnce)
+				}
+				time.Sleep(2 * time.Minute)
+				synctest.Wait()
+				// Either way the goal then keeps its hourly schedule.
+				if want := tc.checksAtOnce + 1; attempts.Load() != want {
+					t.Fatalf("scheduled check after resume: %d attempts, want %d", attempts.Load(), want)
+				}
+				stop <- syscall.SIGTERM
+				<-done
+			})
+		})
+	}
+}
+
 func TestHoldLiftedBeforeTheCheckStopsKeepsAnAcceptedGoalOnItsSchedule(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		accepted := map[string]any{
-			"id": 1, "started_at": "t", "finished_at": "t", "result": "completed", "spec_version": 1,
-			"completion_reason": "verifier_conceded", "verifier_conceded": true, "checkpoint_saved": true,
-		}
+		accepted := acceptedEpoch(1, sessionapi.Setup{SpecVersion: 1})
 		sessionDir := writeWorkerManifest(t, map[string]any{
 			"session_kind":         "controller",
 			"current_spec_version": 1,
 			"specs":                []map[string]any{{"name": "demo", "interval_seconds": 3600}},
-			"epochs":               []map[string]any{accepted},
+			"epochs":               []any{accepted},
 		})
 		store := sessionapi.NewFileStore(filepath.Dir(sessionDir), sessionapi.RuntimeCloud)
 		wake, stop := make(chan os.Signal, 1), make(chan os.Signal, 1)
@@ -674,4 +747,18 @@ func writeWorkerManifest(t *testing.T, data map[string]any) string {
 		t.Fatal(err)
 	}
 	return sessionDir
+}
+
+// acceptedEpoch is an epoch whose verifier accepted the setup it checked.
+func acceptedEpoch(id int, checked sessionapi.Setup) sessionapi.Epoch {
+	finished, result, reason, yes := "t", "completed", "verifier_conceded", true
+	epoch := sessionapi.Epoch{
+		ID: id, StartedAt: "t", FinishedAt: &finished, Result: &result,
+		SpecVersion: &checked.SpecVersion, ServiceAccess: checked.ServiceAccess,
+		CompletionReason: &reason, VerifierConceded: &yes, CheckpointSaved: &yes,
+	}
+	if checked.PackageDigest != "" {
+		epoch.PackageDigest = &checked.PackageDigest
+	}
+	return epoch
 }

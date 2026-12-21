@@ -31,7 +31,7 @@ type Manifest struct {
 	Config                   SessionConfig              `json:"config"`
 	InferenceModelDefinition json.RawMessage            `json:"inference_model_definition,omitempty"`
 	InferenceConnection      *InferenceConnection       `json:"inference_connection,omitempty"`
-	// ServiceAccess is who may open the goal's service: private or public.
+	// ServiceAccess is who may open the goal's service; see service_access.go.
 	ServiceAccess string         `json:"service_access,omitempty"`
 	Workspace     *Workspace     `json:"workspace,omitempty"`
 	Provenance    map[string]any `json:"provenance"`
@@ -433,6 +433,32 @@ func withLockedManifest(path string, action func(*Manifest) error) (*Manifest, e
 		return nil, err
 	}
 	return m, nil
+}
+
+// Setup is what a check judges: the spec version, the package and who may
+// open the service.
+type Setup struct {
+	SpecVersion   int
+	PackageDigest string
+	ServiceAccess string
+}
+
+// Setup returns the goal's current setup.
+func (m *Manifest) Setup() Setup {
+	return Setup{ptrOr(m.CurrentSpecVersion, 0), ptrOr(m.PackageDigest, ""), m.ServiceAccess}
+}
+
+// Setup returns the setup the epoch checked.
+func (e *Epoch) Setup() Setup {
+	return Setup{ptrOr(e.SpecVersion, 0), ptrOr(e.PackageDigest, ""), e.ServiceAccess}
+}
+
+// StillApplies reports whether work done for setup s still applies to the
+// current setup: same spec and package, and no switch of service access.
+func (s Setup) StillApplies(current Setup) bool {
+	return s.SpecVersion == current.SpecVersion &&
+		s.PackageDigest == current.PackageDigest &&
+		!serviceAccessChanged(s.ServiceAccess, current.ServiceAccess)
 }
 
 func (m *Manifest) LastEpoch() *Epoch {

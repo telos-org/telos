@@ -514,6 +514,27 @@ func TestPausingAgainKeepsThePauseWindowsCommands(t *testing.T) {
 	}
 }
 
+// putShop sends the spec request Cloud sends for the shop goal, with
+// service_access unless it is empty.
+func putShop(t *testing.T, srv *httptest.Server, access string) (int, string) {
+	t.Helper()
+	body := `{"spec_markdown":"---\nversion: 0.1.0\nname: shop\nplatform: cloud\n---\n# Shop\n"`
+	if access != "" {
+		body += `,"service_access":"` + access + `"`
+	}
+	return operatorCall(t, srv, "PUT", "/api/sessions/shop/spec", body+"}")
+}
+
+// onlyManifest is the path of the store's one session manifest.
+func onlyManifest(t *testing.T, store *sessionapi.FileStore) string {
+	t.Helper()
+	paths, _ := filepath.Glob(filepath.Join(store.Root, "*", "session.json"))
+	if len(paths) != 1 {
+		t.Fatalf("sessions = %v", paths)
+	}
+	return paths[0]
+}
+
 func TestAgentsHearWhenTheServiceChangesAccess(t *testing.T) {
 	srv, store := newBearerTestServer(t, "operator-token")
 	t.Cleanup(srv.Close)
@@ -522,33 +543,21 @@ func TestAgentsHearWhenTheServiceChangesAccess(t *testing.T) {
 		notes = append(notes, event.Source+": "+event.Text)
 		return nil
 	}
-	put := func(access string) (int, string) {
-		body := `{"spec_markdown":"---\nversion: 0.1.0\nname: shop\nplatform: cloud\n---\n# Shop\n"`
-		if access != "" {
-			body += `,"service_access":"` + access + `"`
-		}
-		body += "}"
-		return operatorCall(t, srv, "PUT", "/api/sessions/shop/spec", body)
-	}
 
 	// Created without access, then told it, then told it again, then switched.
 	for _, access := range []string{"", "private", "private", "public"} {
-		if code, body := put(access); code != http.StatusOK && code != http.StatusCreated {
+		if code, body := putShop(t, srv, access); code != http.StatusOK && code != http.StatusCreated {
 			t.Fatalf("put %s = %d %s", access, code, body)
 		}
 	}
-	if code, _ := put("everyone"); code != http.StatusBadRequest {
+	if code, _ := putShop(t, srv, "everyone"); code != http.StatusBadRequest {
 		t.Fatalf("unknown access = %d, want 400", code)
 	}
 
 	if len(notes) != 1 || !strings.HasPrefix(notes[0], "settings: A person made this goal's service public at ") {
 		t.Fatalf("notes = %q, want one for going public", notes)
 	}
-	ids, _ := filepath.Glob(filepath.Join(store.Root, "*", "session.json"))
-	if len(ids) != 1 {
-		t.Fatalf("sessions = %v", ids)
-	}
-	if m, err := sessionapi.ReadManifest(ids[0]); err != nil || m.ServiceAccess != "public" {
+	if m, err := sessionapi.ReadManifest(onlyManifest(t, store)); err != nil || m.ServiceAccess != "public" {
 		t.Fatalf("stored access = %q %v", m.ServiceAccess, err)
 	}
 
@@ -558,7 +567,7 @@ func TestAgentsHearWhenTheServiceChangesAccess(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &list); code != http.StatusOK || err != nil || len(list.Sessions) != 1 || list.Sessions[0].ServiceAccess != "public" {
 		t.Fatalf("list = %d %s %v", code, body, err)
 	}
-	if code, _ := put("public"); code != http.StatusOK || len(notes) != 1 {
+	if code, _ := putShop(t, srv, "public"); code != http.StatusOK || len(notes) != 1 {
 		t.Fatalf("unchanged access = %d, notes %q", code, notes)
 	}
 }
@@ -568,19 +577,15 @@ func TestSwitchingServiceAccessClearsABlockButKeepsAPause(t *testing.T) {
 	t.Cleanup(srv.Close)
 	put := func(access string) {
 		t.Helper()
-		body := `{"spec_markdown":"---\nversion: 0.1.0\nname: shop\nplatform: cloud\n---\n# Shop\n","service_access":"` + access + `"}`
-		if code, body := operatorCall(t, srv, "PUT", "/api/sessions/shop/spec", body); code != http.StatusOK && code != http.StatusCreated {
+		if code, body := putShop(t, srv, access); code != http.StatusOK && code != http.StatusCreated {
 			t.Fatalf("put %s = %d %s", access, code, body)
 		}
 	}
 	put("public")
-	ids, _ := filepath.Glob(filepath.Join(store.Root, "*", "session.json"))
-	if len(ids) != 1 {
-		t.Fatalf("sessions = %v", ids)
-	}
+	path := onlyManifest(t, store)
 	hold := func(paused bool) {
 		t.Helper()
-		if _, err := sessionapi.MutateManifest(ids[0], func(m *sessionapi.Manifest) error {
+		if _, err := sessionapi.MutateManifest(path, func(m *sessionapi.Manifest) error {
 			m.Paused = paused
 			m.Issue = sessionapi.NewIssue(sessionapi.IssueBlocked, sessionapi.ReasonSpecUnsatisfiable, "Visitors have no role while public.", time.Now())
 			return nil
@@ -590,7 +595,7 @@ func TestSwitchingServiceAccessClearsABlockButKeepsAPause(t *testing.T) {
 	}
 	read := func() *sessionapi.Manifest {
 		t.Helper()
-		m, err := sessionapi.ReadManifest(ids[0])
+		m, err := sessionapi.ReadManifest(path)
 		if err != nil {
 			t.Fatal(err)
 		}
