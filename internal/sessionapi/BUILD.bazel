@@ -9,7 +9,6 @@ go_library(
         "execution.go",
         "manifest.go",
         "server.go",
-        "service_access.go",
         "store.go",
         "types.go",
         "workspace_archive.go",
@@ -41,7 +40,6 @@ go_test(
     name = "sessionapi_store_test",
     srcs = [
         "events_test.go",
-        "service_access_test.go",
         "store_test.go",
     ],
     data = ["testdata/visible_events.json"],
