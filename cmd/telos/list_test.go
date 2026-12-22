@@ -89,7 +89,6 @@ func TestCmdListShowsCloudSessionsForConfiguredCloud(t *testing.T) {
 				"package_digest":            "sha256:8f21c47a91ee1438e724bdb55edc81af864db782c29dfb10870e8cdb304f6e1a",
 				"current_revision_sequence": 3,
 				"service_url":               "https://auth.example.com",
-				"dashboard_url":             "https://dashboard.example.com",
 				"created_at":                "then",
 				"updated_at":                "now",
 			}},
@@ -125,7 +124,7 @@ func TestCmdListShowsCloudSessionsForConfiguredCloud(t *testing.T) {
 			t.Fatalf("wide list output missing %q:\n%s", want, wideOut)
 		}
 	}
-	for _, notWant := range []string{"TARGET", "PACKAGE", "DASHBOARD", "@telos/auth:1.0.0", "8f21c47a91ee1"} {
+	for _, notWant := range []string{"TARGET", "PACKAGE", "@telos/auth:1.0.0", "8f21c47a91ee1"} {
 		if strings.Contains(wideOut, notWant) {
 			t.Fatalf("wide list output should omit %q:\n%s", notWant, wideOut)
 		}
@@ -220,7 +219,6 @@ func TestCmdListContextFlagOverridesEnvironment(t *testing.T) {
 
 func TestPrintCloudSessionDescriptionShowsProductSurfaces(t *testing.T) {
 	serviceURL := "https://auth.example.com"
-	dashboardURL := "https://dashboard.example.com"
 	session := cloud.SessionRecord{
 		ID:            "sess_123",
 		Name:          "auth",
@@ -230,7 +228,6 @@ func TestPrintCloudSessionDescriptionShowsProductSurfaces(t *testing.T) {
 		PackageRef:    "@telos/auth:1.0.0",
 		PackageDigest: "sha256:8f21c47a91ee1438e724bdb55edc81af864db782c29dfb10870e8cdb304f6e1a",
 		ServiceURL:    &serviceURL,
-		DashboardURL:  &dashboardURL,
 		CreatedAt:     "then",
 		UpdatedAt:     "now",
 	}
@@ -251,7 +248,7 @@ func TestPrintCloudSessionDescriptionShowsProductSurfaces(t *testing.T) {
 		}
 	}
 	for _, notWant := range []string{
-		"Target", "Package", "Dashboard", "Runtime", "Lifecycle", "status reason",
+		"Target", "Package", "Runtime", "Lifecycle", "status reason",
 	} {
 		if strings.Contains(text, notWant) {
 			t.Fatalf("cloud session description should omit %q:\n%s", notWant, text)
@@ -261,7 +258,6 @@ func TestPrintCloudSessionDescriptionShowsProductSurfaces(t *testing.T) {
 
 func TestPrintCloudSessionReceiptShowsNextUsefulAction(t *testing.T) {
 	serviceURL := "https://auth.example.com"
-	dashboardURL := "https://dashboard.example.com"
 	session := &cloud.SessionRecord{
 		ID:            "sess_123",
 		Name:          "auth",
@@ -272,7 +268,6 @@ func TestPrintCloudSessionReceiptShowsNextUsefulAction(t *testing.T) {
 		AgentModel:    "provider/model",
 		AgentThinking: "high",
 		ServiceURL:    &serviceURL,
-		DashboardURL:  &dashboardURL,
 	}
 	session.CurrentRevisionSequence = 3
 
@@ -293,7 +288,7 @@ func TestPrintCloudSessionReceiptShowsNextUsefulAction(t *testing.T) {
 			t.Fatalf("cloud session receipt missing %q:\n%s", want, text)
 		}
 	}
-	for _, notWant := range []string{"Name", "Target", "Digest", "Dashboard"} {
+	for _, notWant := range []string{"Name", "Target", "Digest"} {
 		if strings.Contains(text, notWant) {
 			t.Fatalf("cloud session receipt should omit %q:\n%s", notWant, text)
 		}
@@ -307,14 +302,12 @@ func TestPrintCloudSessionReceiptShowsNextUsefulAction(t *testing.T) {
 }
 
 func TestPrintCloudSessionDescriptionOmitsUnavailableSurfaces(t *testing.T) {
-	dashboardURL := "https://dashboard.example.com"
 	session := cloud.SessionRecord{
 		ID:            "sess_123",
 		Name:          "auth",
 		State:         "deploying",
 		PackageRef:    "@telos/auth:1.0.0",
 		PackageDigest: "sha256:abc",
-		DashboardURL:  &dashboardURL,
 		CreatedAt:     "then",
 		UpdatedAt:     "now",
 	}
@@ -332,7 +325,7 @@ func TestPrintCloudSessionDescriptionOmitsUnavailableSurfaces(t *testing.T) {
 			t.Fatalf("cloud session description missing %q:\n%s", want, text)
 		}
 	}
-	for _, notWant := range []string{"Service", "Dashboard", "pending", "Inspect"} {
+	for _, notWant := range []string{"Service", "pending", "Inspect"} {
 		if strings.Contains(text, notWant) {
 			t.Fatalf("cloud session description should omit %q:\n%s", notWant, text)
 		}

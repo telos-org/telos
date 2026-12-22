@@ -100,20 +100,24 @@ type SessionCreateRequest struct {
 	ModelDefinition     json.RawMessage      `json:"-"`
 	InferenceConnection *InferenceConnection `json:"-"`
 	InferenceGeneration int                  `json:"-"`
+	ServiceAccess       string               `json:"-"`
 	MaxCostUSD          *float64             `json:"max_cost_usd,omitempty"`
 	AgentTimeoutSec     *int                 `json:"agent_timeout_sec,omitempty"`
 }
 
 // SessionSpecUpdateRequest is the body of PUT /api/sessions/{name}/spec.
 type SessionSpecUpdateRequest struct {
-	SpecMarkdown    string             `json:"spec_markdown,omitempty"`
-	PackageDigest   string             `json:"package_digest,omitempty"`
-	Inference       *InferenceSettings `json:"inference,omitempty"`
-	PackagePath     string             `json:"-"`
-	Model           string             `json:"-"`
-	Thinking        string             `json:"-"`
-	MaxCostUSD      *float64           `json:"-"`
-	AgentTimeoutSec *int               `json:"-"`
+	SpecMarkdown  string             `json:"spec_markdown,omitempty"`
+	PackageDigest string             `json:"package_digest,omitempty"`
+	Inference     *InferenceSettings `json:"inference,omitempty"`
+	// ServiceAccess is who may open the goal's service: "private" or
+	// "public". Absent leaves it as it is.
+	ServiceAccess   *string  `json:"service_access,omitempty"`
+	PackagePath     string   `json:"-"`
+	Model           string   `json:"-"`
+	Thinking        string   `json:"-"`
+	MaxCostUSD      *float64 `json:"-"`
+	AgentTimeoutSec *int     `json:"-"`
 }
 
 // InferenceSettings replace a root session's model, thinking, model definition,
@@ -353,8 +357,6 @@ type Session struct {
 	CompletionReason       *string          `json:"completion_reason,omitempty"`
 	VerifierConceded       *bool            `json:"verifier_conceded,omitempty"`
 	ServiceURL             *string          `json:"service_url,omitempty"`
-	DashboardURL           *string          `json:"dashboard_url,omitempty"`
-	DashboardDoc           *string          `json:"dashboard_doc,omitempty"`
 	CurrentSpecVersion     *int             `json:"current_spec_version,omitempty"`
 	SpecVersions           []map[string]any `json:"spec_versions"`
 	// TODO(jamesdoh0109): Remove once Cloud stops reading visible_events, after no Goal runs a runtime before v0.2.2.
@@ -366,6 +368,9 @@ type Session struct {
 	Issue          *Issue                 `json:"issue,omitempty"`
 	// Paused is always sent, so callers can tell runtimes that support pausing.
 	Paused bool `json:"paused"`
+	// ServiceAccess is always sent, so callers can tell runtimes that take
+	// service_access, and resend it when this differs.
+	ServiceAccess string `json:"service_access"`
 	// TODO(jamesdoh0109): Remove once Cloud stops reading exec, after every Goal runs a runtime with telos 5a0a0c1.
 	// Exec is always true, so callers can tell runtimes that take pause and
 	// resume notes and run POST /api/sessions/{id}/exec.
@@ -437,15 +442,15 @@ type SessionListItem struct {
 	Error              *string        `json:"error,omitempty"`
 	TotalCostUSD       *float64       `json:"total_cost_usd,omitempty"`
 	ServiceURL         *string        `json:"service_url,omitempty"`
-	DashboardURL       *string        `json:"dashboard_url,omitempty"`
-	DashboardDoc       *string        `json:"dashboard_doc,omitempty"`
 	CurrentSpecVersion *int           `json:"current_spec_version,omitempty"`
 	VisibleEvents      bool           `json:"visible_events,omitempty"`
 
 	Reconciliation *SessionReconciliation `json:"reconciliation,omitempty"`
 	Issue          *Issue                 `json:"issue,omitempty"`
 	// Paused is always sent, so callers can tell runtimes that support pausing.
-	Paused        bool   `json:"paused"`
+	Paused bool `json:"paused"`
+	// ServiceAccess is always sent, so Cloud's list check matches the detail.
+	ServiceAccess string `json:"service_access"`
 	Exec          bool   `json:"exec"`
 	AgentsRunning bool   `json:"agents_running,omitempty"`
 	PauseID       string `json:"pause_id,omitempty"`
@@ -480,13 +485,12 @@ func SessionListItemFromSession(session Session) SessionListItem {
 		Error:              session.Error,
 		TotalCostUSD:       session.TotalCostUSD,
 		ServiceURL:         session.ServiceURL,
-		DashboardURL:       session.DashboardURL,
-		DashboardDoc:       session.DashboardDoc,
 		CurrentSpecVersion: session.CurrentSpecVersion,
 		VisibleEvents:      session.VisibleEvents,
 		Reconciliation:     session.Reconciliation,
 		Issue:              session.Issue,
 		Paused:             session.Paused,
+		ServiceAccess:      session.ServiceAccess,
 		Exec:               session.Exec,
 		AgentsRunning:      session.AgentsRunning,
 		PauseID:            session.PauseID,
@@ -508,13 +512,12 @@ func (item SessionListItem) AsSession() Session {
 		Error:              item.Error,
 		TotalCostUSD:       item.TotalCostUSD,
 		ServiceURL:         item.ServiceURL,
-		DashboardURL:       item.DashboardURL,
-		DashboardDoc:       item.DashboardDoc,
 		CurrentSpecVersion: item.CurrentSpecVersion,
 		VisibleEvents:      item.VisibleEvents,
 		Reconciliation:     item.Reconciliation,
 		Issue:              item.Issue,
 		Paused:             item.Paused,
+		ServiceAccess:      item.ServiceAccess,
 		Exec:               item.Exec,
 		AgentsRunning:      item.AgentsRunning,
 		PauseID:            item.PauseID,

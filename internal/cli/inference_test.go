@@ -38,29 +38,33 @@ func changeInference(t *testing.T, path string, definition json.RawMessage) {
 	}
 }
 
+// piTurn is what a Pi stub was started with: its arguments and its task.
+type piTurn struct{ argv, task string }
+
 // fakePiTurns runs turns for the session in dir against a Pi stub and returns
-// each turn's argv.
-func fakePiTurns(t *testing.T, dir string) func() string {
+// what each turn started Pi with.
+func fakePiTurns(t *testing.T, dir string) func() piTurn {
 	t.Helper()
 	home := t.TempDir()
 	bin := filepath.Join(home, ".local", "bin")
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$HOME/argv.txt\"\nprintf 'done\\n<status>CONCEDE</status>\\n'\n"
+	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$HOME/argv.txt\"\nprintf '%s' \"$TELOS_TASK\" > \"$HOME/task.txt\"\nprintf 'done\\n<status>CONCEDE</status>\\n'\n"
 	if err := os.WriteFile(filepath.Join(bin, "pi"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	p := platform.NewLocalPlatform(dir)
 	p.Env = map[string]string{"HOME": home}
 	e := &sessionInferenceExecutor{PiExecutor: executor.NewPiExecutor(p, "turn-a/probe-a", "medium", 5), sessionDir: dir}
-	return func() string {
+	return func() piTurn {
 		t.Helper()
 		if result := e.ExecuteTurn("do it", "prover", nil); result.Status != game.StatusConcede {
 			t.Fatalf("turn: %+v", result)
 		}
 		argv, _ := os.ReadFile(filepath.Join(home, "argv.txt"))
-		return string(argv)
+		task, _ := os.ReadFile(filepath.Join(home, "task.txt"))
+		return piTurn{string(argv), string(task)}
 	}
 }
 
@@ -68,11 +72,11 @@ func TestEachTurnReadsCurrentInferenceSettings(t *testing.T) {
 	dir := t.TempDir()
 	path := writeInferenceManifest(t, dir)
 	turn := fakePiTurns(t, dir)
-	if argv := turn(); !strings.HasPrefix(argv, "--mode\ntext\n--model\nturn-a/probe-a\n--thinking\nmedium\n") {
+	if argv := turn().argv; !strings.HasPrefix(argv, "--mode\ntext\n--model\nturn-a/probe-a\n--thinking\nmedium\n") {
 		t.Fatalf("first turn argv:\n%s", argv)
 	}
 	changeInference(t, path, json.RawMessage(`{"id":"probe-b"}`))
-	if argv := turn(); !strings.HasPrefix(argv, "-e\n") || !strings.Contains(argv, "--model\nturn-b/probe-b\n--thinking\nhigh\n") {
+	if argv := turn().argv; !strings.HasPrefix(argv, "-e\n") || !strings.Contains(argv, "--model\nturn-b/probe-b\n--thinking\nhigh\n") {
 		t.Fatalf("next turn did not read the changed settings:\n%s", argv)
 	}
 }
@@ -89,11 +93,11 @@ func TestChildTurnFollowsNewerRootSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	turn := fakePiTurns(t, filepath.Dir(childPath))
-	if argv := turn(); !strings.Contains(argv, "--model\nturn-a/explicit\n--thinking\nlow\n") {
+	if argv := turn().argv; !strings.Contains(argv, "--model\nturn-a/explicit\n--thinking\nlow\n") {
 		t.Fatalf("child lost its own settings before a root change:\n%s", argv)
 	}
 	changeInference(t, rootPath, json.RawMessage(`{"id":"probe-b"}`))
-	if argv := turn(); !strings.HasPrefix(argv, "-e\n") || !strings.Contains(argv, "--model\nturn-b/probe-b\n--thinking\nhigh\n") {
+	if argv := turn().argv; !strings.HasPrefix(argv, "-e\n") || !strings.Contains(argv, "--model\nturn-b/probe-b\n--thinking\nhigh\n") {
 		t.Fatalf("child did not follow the root's newer settings:\n%s", argv)
 	}
 	m, err := sessionapi.ReadManifest(childPath)
@@ -123,7 +127,7 @@ func TestChildTurnFollowsRootConnectionSwitch(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if argv := fakePiTurns(t, filepath.Dir(childPath))(); !strings.Contains(argv, "--model\nturn-b/probe-b\n") {
+	if argv := fakePiTurns(t, filepath.Dir(childPath))().argv; !strings.Contains(argv, "--model\nturn-b/probe-b\n") {
 		t.Fatalf("child did not switch with the root:\n%s", argv)
 	}
 	m, err := sessionapi.ReadManifest(childPath)
@@ -267,5 +271,32 @@ func TestRootHoldStopsChildAgentsAndTurnSuccessEndsRetrying(t *testing.T) {
 	setRoot(func(m *sessionapi.Manifest) { m.Issue, m.Paused = nil, true })
 	if !agentsShouldStop(childDir) {
 		t.Fatal("a paused root must stop its children")
+	}
+}
+
+func TestEachTurnSaysWhetherTheServiceIsPublic(t *testing.T) {
+	sessions := t.TempDir()
+	rootPath := writeInferenceManifest(t, filepath.Join(sessions, "root"))
+	parent := "root"
+	childPath := filepath.Join(sessions, "child", "session.json")
+	if err := sessionapi.WriteManifest(childPath, &sessionapi.Manifest{
+		SessionID: "child", SessionKind: sessionapi.KindTask, ParentSessionID: &parent,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	turn := fakePiTurns(t, filepath.Dir(childPath))
+	if task := turn().task; task != "do it" {
+		t.Fatalf("a goal without the setting got %q", task)
+	}
+	for _, access := range []string{"public", "private"} {
+		if _, err := sessionapi.MutateManifest(rootPath, func(m *sessionapi.Manifest) error {
+			m.ServiceAccess = access
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if task := turn().task; !strings.Contains(task, "This goal's service is "+access) {
+			t.Fatalf("%s goal's child task:\n%s", access, task)
+		}
 	}
 }

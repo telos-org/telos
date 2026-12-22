@@ -524,13 +524,13 @@ func ClearRetryingIssue(sessionDir string) {
 }
 
 // recordBlock sets a blocked issue on the root and returns its reason, unless
-// the epoch checked a spec other than the current one: a block of a replaced
-// spec would outlive the new one.
+// the epoch checked a spec, package or service access other than the current
+// one: a block of a replaced setup would outlive the new one.
 func recordBlock(sessionDir string, epochID int, message string) string {
 	recorded := false
 	_, err := sessionapi.MutateManifest(manifestPath(sessionDir), func(m *sessionapi.Manifest) error {
 		for _, epoch := range m.Epochs {
-			if epoch.ID == epochID && equalPtr(epoch.SpecVersion, m.CurrentSpecVersion) && equalPtr(epoch.PackageDigest, m.PackageDigest) {
+			if epoch.ID == epochID && epoch.Setup().StillApplies(m.Setup()) {
 				m.Issue = sessionapi.NewIssue(sessionapi.IssueBlocked, sessionapi.ReasonSpecUnsatisfiable, message, time.Now())
 				recorded = true
 			}
@@ -541,10 +541,6 @@ func recordBlock(sessionDir string, epochID int, message string) string {
 		return ""
 	}
 	return sessionapi.ReasonSpecUnsatisfiable
-}
-
-func equalPtr[T comparable](a, b *T) bool {
-	return (a == nil) == (b == nil) && (a == nil || *a == *b)
 }
 
 // agentsShouldStop reports an operator stop of this session, or a hold on

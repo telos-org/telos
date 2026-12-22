@@ -235,6 +235,7 @@ func (fs *FileStore) createLocked(req SessionCreateRequest) (*Session, error) {
 		Config:                   buildConfig(req),
 		InferenceModelDefinition: req.ModelDefinition,
 		InferenceConnection:      req.InferenceConnection,
+		ServiceAccess:            req.ServiceAccess,
 		Provenance:               provenance,
 		PackageDigest:            prepared.PackageDigest,
 		ApplyPackageLock:         prepared.ApplyPackageLock,
@@ -579,6 +580,9 @@ func (fs *FileStore) createRequestForSpecUpdate(req SessionSpecUpdateRequest, ki
 			return SessionCreateRequest{}, err
 		}
 	}
+	if a := req.ServiceAccess; a != nil && !validServiceAccess(*a) {
+		return SessionCreateRequest{}, fmt.Errorf("service_access must be private or public: %w", ErrInvalidSession)
+	}
 	if packagePath == "" && packageDigest != "" {
 		resolved, err := fs.packagePathForDigest(packageDigest)
 		if err != nil {
@@ -596,6 +600,9 @@ func (fs *FileStore) createRequestForSpecUpdate(req SessionSpecUpdateRequest, ki
 	if in := req.Inference; in != nil {
 		createReq.Model, createReq.Thinking, createReq.InferenceGeneration = in.Model, in.Thinking, in.Generation
 		createReq.ModelDefinition, createReq.InferenceConnection = in.ModelDefinition, in.Connection
+	}
+	if req.ServiceAccess != nil {
+		createReq.ServiceAccess = *req.ServiceAccess
 	}
 	if packagePath != "" {
 		createReq.PackagePath, createReq.PackageDigest = packagePath, packageDigest
@@ -662,6 +669,11 @@ func (fs *FileStore) updateSpecByIDLocked(id string, req SessionSpecUpdateReques
 		if in := req.Inference; in != nil && in.Generation > m.Config.InferenceGeneration {
 			m.Config.InferenceGeneration, m.Config.Model, m.Config.Thinking = in.Generation, in.Model, in.Thinking
 			m.InferenceModelDefinition, m.InferenceConnection = in.ModelDefinition, in.Connection
+		}
+		if a := req.ServiceAccess; a != nil {
+			if err := fs.setServiceAccess(id, m, *a); err != nil {
+				return err
+			}
 		}
 		previousVersion = ptrOr(m.CurrentSpecVersion, 1)
 		previousPackageDigest = strValue(m.PackageDigest)
@@ -958,7 +970,7 @@ func (fs *FileStore) Stop(id string) (*Session, error) {
 // transcript and evidence; Text is the transcript entry after its Source.
 type NoteEvent struct {
 	Where    SpecUpdateEvent
-	Source   string // pause or resume
+	Source   string // pause, resume, or settings
 	Operator string
 	Message  string
 	Text     string
@@ -1096,9 +1108,7 @@ func handoffSummary(in *Intervention) string {
 	return summary
 }
 
-// leaveNote writes a person's note for the agents, through OnNote, as an
-// entry in the transcript and an event in the evidence. If it fails, the
-// caller changes nothing.
+// leaveNote writes a person's pause or resume note for the agents.
 func (fs *FileStore) leaveNote(id string, m *Manifest, source string, note Note, now, extra string) error {
 	// The agents learn what a person did and said, not who they are: the
 	// operator goes only to the evidence, for the people reading it.
@@ -1107,12 +1117,19 @@ func (fs *FileStore) leaveNote(id string, m *Manifest, source string, note Note,
 	if extra != "" {
 		text += "\n\n" + extra
 	}
+	return fs.writeNote(id, m, NoteEvent{Source: source, Operator: note.Operator, Message: note.Message, Text: text})
+}
+
+// writeNote sends a note for the agents through OnNote, as an entry in the
+// transcript and an event in the evidence. If it fails, the caller changes
+// nothing.
+func (fs *FileStore) writeNote(id string, m *Manifest, event NoteEvent) error {
 	if fs.OnNote == nil {
 		return nil
 	}
-	event := NoteEvent{Where: specUpdateEvent(id, m, SpecUpdateEvent{}), Source: source, Operator: note.Operator, Message: note.Message, Text: text}
+	event.Where = specUpdateEvent(id, m, SpecUpdateEvent{})
 	if err := fs.OnNote(event); err != nil {
-		return fmt.Errorf("write the %s note: %w", source, err)
+		return fmt.Errorf("write the %s note: %w", event.Source, err)
 	}
 	return nil
 }
@@ -1311,6 +1328,7 @@ func (fs *FileStore) deriveSessionWithEvidence(id string, m *Manifest, includeEv
 		Reconciliation:        deriveReconciliation(m),
 		Issue:                 m.Issue,
 		Paused:                m.Paused,
+		ServiceAccess:         m.ServiceAccess,
 		Exec:                  true,
 		AgentsRunning:         m.Intervention != nil && fs.agentsRunning(id),
 	}
@@ -1331,12 +1349,6 @@ func (fs *FileStore) deriveSessionWithEvidence(id string, m *Manifest, includeEv
 		s.Error = last.Error
 	}
 	applySessionEvidenceSummary(&s)
-
-	if activeWorkspaceExists {
-		if doc, ok := readDashboardDoc(activeWorkspacePath); ok {
-			s.DashboardDoc = &doc
-		}
-	}
 
 	return &s, nil
 }
@@ -1386,18 +1398,16 @@ func deriveReconciliation(m *Manifest) *SessionReconciliation {
 	if m == nil || m.CurrentSpecVersion == nil {
 		return nil
 	}
-	version := *m.CurrentSpecVersion
+	current := m.Setup()
 	reconciliation := &SessionReconciliation{
-		PackageDigest: ptrOr(m.PackageDigest, ""),
+		PackageDigest: current.PackageDigest,
 		State:         ReconciliationPending,
 	}
 	for i := len(m.Epochs) - 1; i >= 0; i-- {
 		epoch := &m.Epochs[i]
-		if ptrOr(epoch.SpecVersion, 0) != version ||
-			ptrOr(epoch.PackageDigest, "") != reconciliation.PackageDigest {
-			continue
-		}
-		if epoch.FinishedAt == nil || epoch.Result == nil {
+		// The latest check under another setup ends the search: an older
+		// result, even under this same setup, came before that change.
+		if !epoch.Setup().StillApplies(current) || epoch.FinishedAt == nil || epoch.Result == nil {
 			return reconciliation
 		}
 		if *epoch.Result == EpochHeld {
@@ -2529,40 +2539,6 @@ func buildConfig(req SessionCreateRequest) SessionConfig {
 func fileExists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
-}
-
-// dashboardDocFilename is the well-known workspace file where an agent
-// authors its OpenUI dashboard document; the cloud control plane mirrors it
-// onto the deployment record as dashboard_doc.
-const dashboardDocFilename = "dashboard.oui"
-
-// maxDashboardDocBytes matches the control plane's cap; larger files are
-// treated as absent rather than bloating every sessions response.
-const maxDashboardDocBytes = 256 << 10
-
-// readDashboardDoc reports the workspace dashboard doc. A present-but-empty
-// file is a meaningful value (it retracts a previously published doc), so the
-// boolean — not the string — signals absence.
-func readDashboardDoc(workspacePath string) (string, bool) {
-	path := filepath.Join(workspacePath, dashboardDocFilename)
-	file, err := openDashboardDocFile(path)
-	if err != nil {
-		return "", false
-	}
-	defer file.Close()
-
-	openedInfo, err := file.Stat()
-	if err != nil || !openedInfo.Mode().IsRegular() || openedInfo.Size() > maxDashboardDocBytes {
-		return "", false
-	}
-	// Read from the same descriptor we inspected and keep the read bounded in
-	// case the file grows after Stat. Reading one extra byte distinguishes an
-	// exactly-at-limit document from an oversized one.
-	data, err := io.ReadAll(io.LimitReader(file, maxDashboardDocBytes+1))
-	if err != nil || len(data) > maxDashboardDocBytes {
-		return "", false
-	}
-	return string(data), true
 }
 
 func strPtr(s string) *string {

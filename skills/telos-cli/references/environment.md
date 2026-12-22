@@ -30,14 +30,7 @@ Any agent's capability is bounded by the tools it can use. Every Telos Cloud env
 
 ## Networking
 
-Telos follows a strict networking model, with limited ingress and egress by default.
-
-### Ingress
-
-The only entry points into a Goal's environment are:
-
-- the product API or UI, accessed through the managed hostname (`<name>-<id>.usetelos.ai`, where `<id>` is the Goal ID without `g_`, like `reading-list-c7d2f0a4e8.usetelos.ai`)
-- the administration dashboard, accessed via the web UI and restricted to workspace administrators.
+Telos follows a strict networking model, with limited egress by default.
 
 ### Egress
 
@@ -100,3 +93,45 @@ A few additional details on this feature:
 - One credential can serve multiple declared hosts.
 - Only owners and admins of a workspace can create, edit, or delete credentials.
 
+## Authentication and authorization
+
+By default, a Goal's service is private. Telos checks who is trying to access it, then whether they are allowed in.
+
+### Authentication
+
+There are two ways to establish your identity.
+
+In a browser, sign in with Telos. Visitors who aren't signed in are sent to sign in, then returned to the page they asked for. A sign-in lasts 8 hours.
+
+From a program (e.g. a script or `curl`), send an access token in the `Telos-Token` header:
+
+```bash
+curl https://reading-list-c7d2f0a4e8.usetelos.ai/books \
+  -H 'Telos-Token: <token>'
+```
+
+Workspace owners and admins can create and revoke tokens in the Goal's dashboard in the web UI. A token is shown once, when it is created, and stops working as soon as it is revoked.
+
+### Authorization
+
+Once signed in, you can open the service if you are:
+
+- a member of the Goal's workspace, or
+- someone invited to the Goal.
+
+Workspace owners and admins can also invite people by email from the Goal's Share button, at one of four levels:
+
+| Level | Open the service | Read the spec | Comment on the spec | Edit the spec and propose |
+|---|---|---|---|---|
+| `guest_service_only` | ✓ | | | |
+| `guest_spec_read` | ✓ | ✓ | | |
+| `guest_spec_comment` | ✓ | ✓ | ✓ | |
+| `guest_spec_edit` | ✓ | ✓ | ✓ | ✓ |
+
+An invite is for that one Goal only, and it can always be revoked.
+
+The service knows who each visitor is along with their role: `owner`, `admin`, `member`, the level they were invited with, or `token` for a program. You can specify via your Goal spec to give roles different permissions, such as "only admins and owners can delete books".
+
+### Public services
+
+Workspace owners and admins can make a Goal public in its settings. Anyone can then open its service and read its spec, even without a Telos account. Access tokens only apply to private services.
