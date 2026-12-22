@@ -114,12 +114,12 @@ Workspace owners and admins can create and revoke tokens in the Goal's dashboard
 
 ### Authorization
 
-Members of a Goal's workspace can always open its service. From the Goal's Share button or its settings, owners and admins can also let in:
+Members of a Goal's workspace can always open its service. From the Goal's Share button, owners and admins can also let in:
 
 - **Specific people:** invite them by email. An invite is for that one Goal only, and it can always be revoked.
 - **Anyone with the link:** anyone can open the service without signing in. This is off by default.
 
-Each has its own "Can view spec" switch, which also opens a read-only Goal page. Only workspace members can comment, edit, or propose changes.
+For each, choose "Service only" or "Service and goal". "Service and goal" also lets people open a read-only Goal page. Only workspace members can comment, edit, or propose changes.
 
 The service also knows each visitor's role:
 
