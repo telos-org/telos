@@ -442,15 +442,19 @@ func TestLiftedHoldKeepsAnAcceptedGoalOnItsSchedule(t *testing.T) {
 func TestResumeAfterAnAccessSwitchRunsOneFreshCheck(t *testing.T) {
 	const spec = "---\nversion: 0.1.0\nname: demo\nplatform: cloud\ninterval: 1h\n---\n# Demo\n"
 	for _, tc := range []struct {
-		name         string
-		epochAccess  string // what the accepted check ran under; empty = before the field
+		name string
+		// What each accepted check ran under, oldest first; empty = before
+		// the field.
+		accepted     []string
 		switchTo     string // what the owner chose while paused; empty = no switch
 		checksAtOnce int32
 	}{
-		{"switched private to public", "private", "public", 1},
-		{"switched public to private", "public", "private", 1},
-		{"access unchanged", "private", "", 0},
-		{"check from before access was recorded", "", "", 0},
+		{"switched private to public", []string{"private"}, "public", 1},
+		{"switched public to private", []string{"public"}, "private", 1},
+		{"switched back to private", []string{"private", "public"}, "private", 1},
+		{"switched back to public", []string{"public", "private"}, "public", 1},
+		{"access unchanged", []string{"private"}, "", 0},
+		{"check from before access was recorded", []string{""}, "", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -464,19 +468,22 @@ func TestResumeAfterAnAccessSwitchRunsOneFreshCheck(t *testing.T) {
 					}
 					return resp.Session.SessionID
 				}
-				access := tc.epochAccess
+				access := tc.accepted[len(tc.accepted)-1]
 				if access == "" {
 					access = sessionapi.ServicePrivate
 				}
 				id := put(access)
 				sessionDir := filepath.Join(store.Root, id)
 				manifestPath := filepath.Join(sessionDir, "session.json")
-				// The goal was accepted, then paused.
+				// The goal was accepted under each access in turn, then paused.
 				if _, err := sessionapi.MutateManifest(manifestPath, func(m *sessionapi.Manifest) error {
-					checked := m.Setup()
-					checked.ServiceAccess = tc.epochAccess
 					m.Paused = true
-					m.Epochs = []sessionapi.Epoch{acceptedEpoch(1, checked)}
+					m.Epochs = nil
+					for i, access := range tc.accepted {
+						checked := m.Setup()
+						checked.ServiceAccess = access
+						m.Epochs = append(m.Epochs, acceptedEpoch(i+1, checked))
+					}
 					return nil
 				}); err != nil {
 					t.Fatal(err)
@@ -490,7 +497,7 @@ func TestResumeAfterAnAccessSwitchRunsOneFreshCheck(t *testing.T) {
 						n := attempts.Add(1)
 						// The check accepts the goal as it now stands.
 						_, err := sessionapi.MutateManifest(manifestPath, func(m *sessionapi.Manifest) error {
-							m.Epochs = append(m.Epochs, acceptedEpoch(int(n)+1, m.Setup()))
+							m.Epochs = append(m.Epochs, acceptedEpoch(len(tc.accepted)+int(n), m.Setup()))
 							return nil
 						})
 						return &game.PVGResult{GameResult: game.GameSuccess}, err

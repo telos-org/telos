@@ -1405,10 +1405,9 @@ func deriveReconciliation(m *Manifest) *SessionReconciliation {
 	}
 	for i := len(m.Epochs) - 1; i >= 0; i-- {
 		epoch := &m.Epochs[i]
-		if !epoch.Setup().StillApplies(current) {
-			continue
-		}
-		if epoch.FinishedAt == nil || epoch.Result == nil {
+		// The latest check under another setup ends the search: an older
+		// result, even under this same setup, came before that change.
+		if !epoch.Setup().StillApplies(current) || epoch.FinishedAt == nil || epoch.Result == nil {
 			return reconciliation
 		}
 		if *epoch.Result == EpochHeld {
