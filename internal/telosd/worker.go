@@ -140,7 +140,7 @@ func runSessionWorker(
 				completedDesired = completed
 			}
 			current, err := LoadWorkerManifest(sessionDir)
-			if err == nil && !completedDesired.StillApplies(current.Desired) {
+			if err == nil && current.Desired != completedDesired {
 				drainWake(wake)
 				if stopRequested(stop) {
 					return 0, nil

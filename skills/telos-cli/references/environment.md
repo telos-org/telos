@@ -95,7 +95,7 @@ A few additional details on this feature:
 
 ## Authentication and authorization
 
-By default, a Goal's service is private. Telos checks who is trying to access it, then whether they are allowed in.
+By default, only the members of a Goal's workspace have access to its service. Owners and admins can also invite people by email, create access tokens for programs, or turn on "Anyone with the link". Telos checks who is trying to access it, then whether they are allowed in.
 
 ### Authentication
 
@@ -114,24 +114,22 @@ Workspace owners and admins can create and revoke tokens in the Goal's dashboard
 
 ### Authorization
 
-Once signed in, you can open the service if you are:
+Members of a Goal's workspace can always open its service. From the Goal's Share button, owners and admins can also let in:
 
-- a member of the Goal's workspace, or
-- someone invited to the Goal.
+- **Specific people:** invite them by email. An invite is for that one Goal only, and it can always be revoked.
+- **Anyone with the link:** anyone can open the service without signing in. This is off by default.
 
-Workspace owners and admins can also invite people by email from the Goal's Share button, at one of four levels:
+For each, choose "Service only" or "Service and goal". "Service and goal" also lets people open a read-only Goal page. Only workspace members can comment, edit, or propose changes.
 
-| Level | Open the service | Read the spec | Comment on the spec | Edit the spec and propose |
-|---|---|---|---|---|
-| `guest_service_only` | ✓ | | | |
-| `guest_spec_read` | ✓ | ✓ | | |
-| `guest_spec_comment` | ✓ | ✓ | ✓ | |
-| `guest_spec_edit` | ✓ | ✓ | ✓ | ✓ |
+The service also knows each visitor's role:
 
-An invite is for that one Goal only, and it can always be revoked.
+| Role | Who |
+|---|---|
+| `anyone` | Everyone else, when "Anyone with the link" is on |
+| `invited` | Someone invited to the Goal by email |
+| `member` | A member of the Goal's workspace |
+| `admin` | An admin of the Goal's workspace |
+| `owner` | An owner of the Goal's workspace |
+| `token` | A program using an access token |
 
-The service knows who each visitor is along with their role: `owner`, `admin`, `member`, the level they were invited with, or `token` for a program. You can specify via your Goal spec to give roles different permissions, such as "only admins and owners can delete books".
-
-### Public services
-
-Workspace owners and admins can make a Goal public in its settings. Anyone can then open its service and read its spec, even without a Telos account. Access tokens only apply to private services.
+You can specify via your Goal spec to give roles different permissions, such as "only admins and owners can delete books".

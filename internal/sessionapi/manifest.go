@@ -31,14 +31,12 @@ type Manifest struct {
 	Config                   SessionConfig              `json:"config"`
 	InferenceModelDefinition json.RawMessage            `json:"inference_model_definition,omitempty"`
 	InferenceConnection      *InferenceConnection       `json:"inference_connection,omitempty"`
-	// ServiceAccess is who may open the goal's service; see service_access.go.
-	ServiceAccess string         `json:"service_access,omitempty"`
-	Workspace     *Workspace     `json:"workspace,omitempty"`
-	Provenance    map[string]any `json:"provenance"`
-	Access        *ScopedToken   `json:"access,omitempty"`
-	Runner        *Runner        `json:"runner,omitempty"`
-	Specs         []ManifestSpec `json:"specs"`
-	Epochs        []Epoch        `json:"epochs"`
+	Workspace                *Workspace                 `json:"workspace,omitempty"`
+	Provenance               map[string]any             `json:"provenance"`
+	Access                   *ScopedToken               `json:"access,omitempty"`
+	Runner                   *Runner                    `json:"runner,omitempty"`
+	Specs                    []ManifestSpec             `json:"specs"`
+	Epochs                   []Epoch                    `json:"epochs"`
 	// Issue is the root session's current problem. Paused is set only by the
 	// operator (Cloud). Agents stop while either holds them; see OnHold.
 	Issue  *Issue `json:"issue,omitempty"`
@@ -163,8 +161,7 @@ func (m *Manifest) Accepted() bool {
 	return r != nil && r.State == ReconciliationAccepted
 }
 
-// Blocked reports a block, which only Resume, a new spec version or a switch
-// of service access clears.
+// Blocked reports a block, which only Resume or a new spec version clears.
 func (i *Issue) Blocked() bool {
 	return i != nil && i.Status == IssueBlocked
 }
@@ -206,7 +203,6 @@ type Epoch struct {
 	Revision         *string `json:"revision,omitempty"`
 	PackageDigest    *string `json:"package_digest,omitempty"`
 	SpecSHA256       string  `json:"spec_sha256,omitempty"`
-	ServiceAccess    string  `json:"service_access,omitempty"`
 	CompletionReason *string `json:"completion_reason,omitempty"`
 	VerifierConceded *bool   `json:"verifier_conceded,omitempty"`
 	CheckpointSaved  *bool   `json:"checkpoint_saved,omitempty"`
@@ -273,7 +269,6 @@ type InitialManifest struct {
 	Config                   SessionConfig
 	InferenceModelDefinition json.RawMessage
 	InferenceConnection      *InferenceConnection
-	ServiceAccess            string
 	Workspace                *Workspace
 	Provenance               map[string]any
 	PackageDigest            *string
@@ -346,7 +341,6 @@ func ManifestFromInitial(input InitialManifest) Manifest {
 		Config:                   input.Config,
 		InferenceModelDefinition: input.InferenceModelDefinition,
 		InferenceConnection:      input.InferenceConnection,
-		ServiceAccess:            input.ServiceAccess,
 		Workspace:                input.Workspace,
 		Provenance:               input.Provenance,
 		PackageDigest:            input.PackageDigest,
@@ -435,30 +429,20 @@ func withLockedManifest(path string, action func(*Manifest) error) (*Manifest, e
 	return m, nil
 }
 
-// Setup is what a check judges: the spec version, the package and who may
-// open the service.
+// Setup is what a check judges: the spec version and the package.
 type Setup struct {
 	SpecVersion   int
 	PackageDigest string
-	ServiceAccess string
 }
 
 // Setup returns the goal's current setup.
 func (m *Manifest) Setup() Setup {
-	return Setup{ptrOr(m.CurrentSpecVersion, 0), ptrOr(m.PackageDigest, ""), m.ServiceAccess}
+	return Setup{ptrOr(m.CurrentSpecVersion, 0), ptrOr(m.PackageDigest, "")}
 }
 
 // Setup returns the setup the epoch checked.
 func (e *Epoch) Setup() Setup {
-	return Setup{ptrOr(e.SpecVersion, 0), ptrOr(e.PackageDigest, ""), e.ServiceAccess}
-}
-
-// StillApplies reports whether work done for setup s still applies to the
-// current setup: same spec and package, and no switch of service access.
-func (s Setup) StillApplies(current Setup) bool {
-	return s.SpecVersion == current.SpecVersion &&
-		s.PackageDigest == current.PackageDigest &&
-		!serviceAccessChanged(s.ServiceAccess, current.ServiceAccess)
+	return Setup{ptrOr(e.SpecVersion, 0), ptrOr(e.PackageDigest, "")}
 }
 
 func (m *Manifest) LastEpoch() *Epoch {
@@ -508,7 +492,6 @@ func NewEpoch(manifest *Manifest, id int, startedAt string, runner *Runner) Epoc
 	epoch.SpecVersion = clonePtr(manifest.CurrentSpecVersion)
 	epoch.Revision = clonePtr(manifest.CurrentRevision)
 	epoch.PackageDigest = clonePtr(manifest.PackageDigest)
-	epoch.ServiceAccess = manifest.ServiceAccess
 	epoch.SpecSHA256 = specSHA256ForVersion(
 		manifest.SpecVersions,
 		manifest.CurrentSpecVersion,

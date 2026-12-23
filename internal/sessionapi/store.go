@@ -235,7 +235,6 @@ func (fs *FileStore) createLocked(req SessionCreateRequest) (*Session, error) {
 		Config:                   buildConfig(req),
 		InferenceModelDefinition: req.ModelDefinition,
 		InferenceConnection:      req.InferenceConnection,
-		ServiceAccess:            req.ServiceAccess,
 		Provenance:               provenance,
 		PackageDigest:            prepared.PackageDigest,
 		ApplyPackageLock:         prepared.ApplyPackageLock,
@@ -580,9 +579,6 @@ func (fs *FileStore) createRequestForSpecUpdate(req SessionSpecUpdateRequest, ki
 			return SessionCreateRequest{}, err
 		}
 	}
-	if a := req.ServiceAccess; a != nil && !validServiceAccess(*a) {
-		return SessionCreateRequest{}, fmt.Errorf("service_access must be private or public: %w", ErrInvalidSession)
-	}
 	if packagePath == "" && packageDigest != "" {
 		resolved, err := fs.packagePathForDigest(packageDigest)
 		if err != nil {
@@ -600,9 +596,6 @@ func (fs *FileStore) createRequestForSpecUpdate(req SessionSpecUpdateRequest, ki
 	if in := req.Inference; in != nil {
 		createReq.Model, createReq.Thinking, createReq.InferenceGeneration = in.Model, in.Thinking, in.Generation
 		createReq.ModelDefinition, createReq.InferenceConnection = in.ModelDefinition, in.Connection
-	}
-	if req.ServiceAccess != nil {
-		createReq.ServiceAccess = *req.ServiceAccess
 	}
 	if packagePath != "" {
 		createReq.PackagePath, createReq.PackageDigest = packagePath, packageDigest
@@ -669,11 +662,6 @@ func (fs *FileStore) updateSpecByIDLocked(id string, req SessionSpecUpdateReques
 		if in := req.Inference; in != nil && in.Generation > m.Config.InferenceGeneration {
 			m.Config.InferenceGeneration, m.Config.Model, m.Config.Thinking = in.Generation, in.Model, in.Thinking
 			m.InferenceModelDefinition, m.InferenceConnection = in.ModelDefinition, in.Connection
-		}
-		if a := req.ServiceAccess; a != nil {
-			if err := fs.setServiceAccess(id, m, *a); err != nil {
-				return err
-			}
 		}
 		previousVersion = ptrOr(m.CurrentSpecVersion, 1)
 		previousPackageDigest = strValue(m.PackageDigest)
@@ -970,7 +958,7 @@ func (fs *FileStore) Stop(id string) (*Session, error) {
 // transcript and evidence; Text is the transcript entry after its Source.
 type NoteEvent struct {
 	Where    SpecUpdateEvent
-	Source   string // pause, resume, or settings
+	Source   string // pause or resume
 	Operator string
 	Message  string
 	Text     string
@@ -1108,7 +1096,9 @@ func handoffSummary(in *Intervention) string {
 	return summary
 }
 
-// leaveNote writes a person's pause or resume note for the agents.
+// leaveNote writes a person's note for the agents, through OnNote, as an
+// entry in the transcript and an event in the evidence. If it fails, the
+// caller changes nothing.
 func (fs *FileStore) leaveNote(id string, m *Manifest, source string, note Note, now, extra string) error {
 	// The agents learn what a person did and said, not who they are: the
 	// operator goes only to the evidence, for the people reading it.
@@ -1117,19 +1107,12 @@ func (fs *FileStore) leaveNote(id string, m *Manifest, source string, note Note,
 	if extra != "" {
 		text += "\n\n" + extra
 	}
-	return fs.writeNote(id, m, NoteEvent{Source: source, Operator: note.Operator, Message: note.Message, Text: text})
-}
-
-// writeNote sends a note for the agents through OnNote, as an entry in the
-// transcript and an event in the evidence. If it fails, the caller changes
-// nothing.
-func (fs *FileStore) writeNote(id string, m *Manifest, event NoteEvent) error {
 	if fs.OnNote == nil {
 		return nil
 	}
-	event.Where = specUpdateEvent(id, m, SpecUpdateEvent{})
+	event := NoteEvent{Where: specUpdateEvent(id, m, SpecUpdateEvent{}), Source: source, Operator: note.Operator, Message: note.Message, Text: text}
 	if err := fs.OnNote(event); err != nil {
-		return fmt.Errorf("write the %s note: %w", event.Source, err)
+		return fmt.Errorf("write the %s note: %w", source, err)
 	}
 	return nil
 }
@@ -1328,7 +1311,6 @@ func (fs *FileStore) deriveSessionWithEvidence(id string, m *Manifest, includeEv
 		Reconciliation:        deriveReconciliation(m),
 		Issue:                 m.Issue,
 		Paused:                m.Paused,
-		ServiceAccess:         m.ServiceAccess,
 		Exec:                  true,
 		AgentsRunning:         m.Intervention != nil && fs.agentsRunning(id),
 	}
@@ -1405,9 +1387,10 @@ func deriveReconciliation(m *Manifest) *SessionReconciliation {
 	}
 	for i := len(m.Epochs) - 1; i >= 0; i-- {
 		epoch := &m.Epochs[i]
-		// The latest check under another setup ends the search: an older
-		// result, even under this same setup, came before that change.
-		if !epoch.Setup().StillApplies(current) || epoch.FinishedAt == nil || epoch.Result == nil {
+		if epoch.Setup() != current {
+			continue
+		}
+		if epoch.FinishedAt == nil || epoch.Result == nil {
 			return reconciliation
 		}
 		if *epoch.Result == EpochHeld {
