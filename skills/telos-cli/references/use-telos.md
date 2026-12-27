@@ -236,24 +236,9 @@ Inference $3.40 (Telos)
 
 Costs come in two lines: `Cloud` (compute and storage) and `Inference` (through Telos, your own API key, or a subscription; see [Models](models.md)).
 
-Once ready, open the service in your browser and verify that the behavior is as desired. Sign in if asked: a new service is private to your workspace.
+Once ready, open the service in your browser and verify that the behavior is as desired. A new service is private to your workspace, so sign in if asked.
 
-## Share
-
-The spec says anyone can browse books, but nobody outside your workspace can open the service yet. To let them in, open the Goal on the web, click **Share**, and set "Anyone with the link" to "Service only".
-
-Then check both sides without signing in. Browsing works, and adding a book is refused:
-
-```console
-$ curl -i https://reading-list-c7d2f0a4e8.usetelos.ai/books
-HTTP/2 200
-...
-$ curl -i https://reading-list-c7d2f0a4e8.usetelos.ai/books -d '{"title": "Dune"}'
-HTTP/2 401
-...
-```
-
-To let someone add books, invite them by email from the same menu. See [Access](environment.md#access) for every option.
+To let anyone browse the list, open the Goal on the web, click **Share**, and set "Anyone with the link" to "Service only". Signed-out visitors can now see the books but not add any, as the spec says. See [Access](environment.md#access) for other ways to share.
 
 Congratulations! Your first Goal is live.
 
