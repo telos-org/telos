@@ -72,6 +72,7 @@ Start by writing a preliminary `SPEC.md` for your service:
 ```markdown
 ---
 name: reading-list
+description: Shared reading list with a public API
 version: 0.1.0
 ---
 
