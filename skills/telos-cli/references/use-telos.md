@@ -238,7 +238,7 @@ Costs come in two lines: `Cloud` (compute and storage) and `Inference` (through 
 
 Once ready, open the service in your browser and verify that the behavior is as desired. A new service is private to your workspace, so sign in if asked.
 
-To let anyone browse the list, open the Goal on the web, click **Share**, and set "Anyone with the link" to "Service only". Signed-out visitors can now see the books but not add any, as the spec says. See [Access](environment.md#access) for other ways to share.
+To let anyone browse the list, open the Goal on the web, click **Share**, and set "Anyone with the link" to "Service only". Signed-out visitors can now see the books, as the spec says. See [Access](environment.md#access) for other ways to share.
 
 Congratulations! Your first Goal is live.
 
