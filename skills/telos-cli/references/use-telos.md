@@ -79,17 +79,26 @@ version: 0.1.0
 
 ## Goal
 
-Run a public service for a shared reading list.
+Run a service for a shared reading list.
 
 - `POST /books` adds a title.
 - `GET /books` returns the current list.
+- `DELETE /books/{id}` removes a title.
 - Books remain available when the application restarts.
+
+## Permissions
+
+- Anyone can browse books.
+- Only invited people, workspace members, and access tokens can add books.
+- Only admins and owners can delete books.
 
 ## Acceptance
 
 - Add a title, restart the application, and confirm that `GET /books` still
   returns it.
 ```
+
+The rules under Permissions are plain language. The agent turns them into code that checks each visitor's [role](environment.md#what-they-can-do).
 
 At a framework level, the above example covers the minimal required items. [Goals](goals.md) walks through everything else a goal specification can include: frontmatter, skills, rubrics, and packages.
 
@@ -227,8 +236,24 @@ Inference $3.40 (Telos)
 
 Costs come in two lines: `Cloud` (compute and storage) and `Inference` (through Telos, your own API key, or a subscription; see [Models](models.md)).
 
-Once ready, open the service and verify that the behavior is as desired.
-In this case, you would exercise `POST /books` and `GET /books` through the public URL to confirm everything is in order.
+Once ready, open the service in your browser and verify that the behavior is as desired. Sign in if asked: a new service is private to your workspace.
+
+## Share
+
+The spec says anyone can browse books, but nobody outside your workspace can open the service yet. To let them in, open the Goal on the web, click **Share**, and set "Anyone with the link" to "Service only".
+
+Then check both sides without signing in. Browsing works, and adding a book is refused:
+
+```console
+$ curl -i https://reading-list-c7d2f0a4e8.usetelos.ai/books
+HTTP/2 200
+...
+$ curl -i https://reading-list-c7d2f0a4e8.usetelos.ai/books -d '{"title": "Dune"}'
+HTTP/2 401
+...
+```
+
+To let someone add books, invite them by email from the same menu. See [Access](environment.md#access) for every option.
 
 Congratulations! Your first Goal is live.
 
