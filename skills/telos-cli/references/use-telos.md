@@ -236,9 +236,9 @@ Inference $3.40 (Telos)
 
 Costs come in two lines: `Cloud` (compute and storage) and `Inference` (through Telos, your own API key, or a subscription; see [Models](models.md)).
 
-Once ready, open the service in your browser and verify that the behavior is as desired. A new service is private to your workspace, so sign in if asked.
+Once ready, open the service in your browser and verify that the behavior is as desired.
 
-To let anyone browse the list, open the Goal on the web, click **Share**, and set "Anyone with the link" to "Service only". Signed-out visitors can now see the books, as the spec says. See [Access](environment.md#access) for other ways to share.
+By default, only your workspace can open the service. To let anyone browse the list, open the Goal on the web, click **Share**, and set "Anyone with the link" to "Service only". Signed-out visitors can now see the books, as the spec says. See [Access](environment.md#access) for other ways to share.
 
 Congratulations! Your first Goal is live.
 
