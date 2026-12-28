@@ -73,6 +73,22 @@ func TestLimitListSessionsAppliesAfterDefaultVisibility(t *testing.T) {
 	}
 }
 
+func TestDeprecatedCloudCLIReportsBuildAndKeepsJSONClean(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.UserAgent() != "telos-cli/"+Version {
+			t.Errorf("agent = %q", r.UserAgent())
+		}
+		w.Header().Set("X-Telos-CLI-Deprecated", "true")
+		_, _ = w.Write([]byte(`{"deployments":[]}`))
+	}))
+	defer srv.Close()
+	configureCloudTest(t, srv.URL)
+	stdout, stderr, err := inferenceCLIProcess(t, "list", "--cloud", "--json")
+	if err != nil || !json.Valid([]byte(stdout)) || strings.Count(stderr, "telos update") != 1 {
+		t.Fatalf("list: %v, stdout %q, stderr %q", err, stdout, stderr)
+	}
+}
+
 func TestCmdListShowsCloudSessionsForConfiguredCloud(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet || r.URL.Path != "/api/deployments" {
