@@ -256,7 +256,7 @@ func (s *controllerReconciler) inheritParentInference(req sessionapi.SessionCrea
 func (d controllerDefaults) apply(kind sessionapi.SessionKind, req *sessionapi.SessionCreateRequest) error {
 	req.Model = cmp.Or(req.Model, d.Model)
 	if req.Model == "" {
-		return fmt.Errorf("supply a model or set TELOS_CLOUD_DEFAULT_MODEL: %w", sessionapi.ErrInvalidSession)
+		return fmt.Errorf("supply a model: %w", sessionapi.ErrInvalidSession)
 	}
 	if kind != sessionapi.KindController {
 		return nil
