@@ -327,7 +327,7 @@ func TestNestedRunInheritsParentInferenceUnlessFlagged(t *testing.T) {
 	}))
 	defer server.Close()
 	// The worker's environment can hold the model it started with.
-	for name, value := range map[string]string{"TELOS_RUNTIME": "cloud", "TELOS_API_TOKEN": "scoped-token", "TELOS_SESSION_ID": "sess_parent", "TELOS_API_ENDPOINT": server.URL, "TELOS_MODEL": "provider/stale", "TELOS_THINKING": "low"} {
+	for name, value := range map[string]string{"TELOS_RUNTIME": "cloud", "TELOS_API_TOKEN": "scoped-token", "TELOS_SESSION_ID": "sess_parent", "TELOS_API_ENDPOINT": server.URL, "TELOS_MODEL": "stale", "TELOS_THINKING": "low"} {
 		t.Setenv(name, value)
 	}
 	path := filepath.Join(t.TempDir(), "SPEC.md")
@@ -341,14 +341,15 @@ func TestNestedRunInheritsParentInferenceUnlessFlagged(t *testing.T) {
 		{[]string{"run", path}, "", ""},
 		{[]string{"run", path, "--model", "provider/explicit", "--thinking", "high"}, "provider/explicit", "high"},
 	} {
-		command := exec.Command(os.Args[0], append([]string{"-test.run=^TestInferenceCLIProcess$", "--"}, tt.args...)...)
-		command.Env = append(os.Environ(), "TELOS_TEST_INFERENCE_COMMAND=1")
-		if out, err := command.CombinedOutput(); err != nil {
-			t.Fatalf("%v: %v %s", tt.args, err, out)
+		if _, stderr, err := inferenceCLIProcess(t, tt.args...); err != nil {
+			t.Fatalf("%v: %v %s", tt.args, err, stderr)
 		}
 		if req := <-requests; req.Model != tt.model || req.Thinking != tt.thinking {
 			t.Fatalf("%v sent model=%q thinking=%q", tt.args, req.Model, req.Thinking)
 		}
+	}
+	if _, stderr, err := inferenceCLIProcess(t, "run", path, "--model", "bare"); err == nil || !strings.Contains(stderr, "PROVIDER/MODEL_ID") || len(requests) != 0 {
+		t.Fatalf("malformed nested model: %v, %s, %d requests", err, stderr, len(requests))
 	}
 }
 

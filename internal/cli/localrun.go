@@ -308,13 +308,9 @@ func ValidatePiModel(model string) error {
 	if strings.TrimSpace(model) == "" {
 		return fmt.Errorf("A model is required. Set --model PROVIDER/MODEL_ID or TELOS_MODEL.")
 	}
-	providerName, modelID, ok := strings.Cut(model, "/")
-	if !ok || providerName == "" || modelID == "" {
-		return fmt.Errorf("Model %q isn't in PROVIDER/MODEL_ID form. Choose one with `telos run SPEC.md --model PROVIDER/MODEL_ID`, or set TELOS_MODEL=PROVIDER/MODEL_ID.", model)
+	if _, _, err := sessionapi.ParseModel(model); err != nil {
+		return fmt.Errorf("Model %q isn't in PROVIDER/MODEL_ID form. Set --model or TELOS_MODEL to a value of at most %d bytes without whitespace or NUL characters.", model, sessionapi.MaxModelBytes)
 	}
-
-	// models.json supplements Pi's built-in catalog and Telos model
-	// definitions, so Pi itself reports unknown models.
 	return nil
 }
 

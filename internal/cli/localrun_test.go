@@ -352,30 +352,17 @@ func TestCreateLocalSessionDefaultsOnlyThinking(t *testing.T) {
 }
 
 func TestValidatePiModel(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	modelsPath := filepath.Join(home, ".pi", "agent", "models.json")
-	if err := os.MkdirAll(filepath.Dir(modelsPath), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	modelsJSON := `{
-  "providers": {
-    "custom": {
-      "models": [{"id": "org/model"}]
-    }
-  }
-}`
-	if err := os.WriteFile(modelsPath, []byte(modelsJSON), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
 	tests := []struct {
 		name    string
 		model   string
 		wantErr string
 	}{
 		{name: "no model selected", wantErr: "A model is required."},
-		{name: "custom configured", model: "custom/org/model"},
+		{name: "nested model ID", model: "custom/org/model"},
+		{name: "512 bytes", model: "p/" + strings.Repeat("m", 510)},
+		{name: "513 bytes", model: "p/" + strings.Repeat("m", 511), wantErr: "512"},
+		{name: "space", model: "p/two words", wantErr: "PROVIDER/MODEL_ID"},
+		{name: "null byte", model: "p/m\x00", wantErr: "PROVIDER/MODEL_ID"},
 		{name: "pi built-in provider", model: "openai/gpt-5.1"},
 		{name: "registry may contain additional models", model: "custom/org/extension-model"},
 		{name: "missing provider separator", model: "gpt-5.1", wantErr: `Model "gpt-5.1" isn't in PROVIDER/MODEL_ID form`},

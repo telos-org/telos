@@ -134,6 +134,8 @@ Apply changes:
 		// environment may hold the model the worker started with.
 		if !flagNameSet(fs, "model") {
 			runtimeConfig.Model = ""
+		} else if err := cli.ValidatePiModel(runtimeConfig.Model); err != nil {
+			exitUsage("%v", err)
 		}
 		if !flagNameSet(fs, "thinking") {
 			runtimeConfig.Thinking = ""
