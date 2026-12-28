@@ -8,17 +8,10 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"regexp"
 	"time"
 
 	"github.com/telos-org/telos/internal/sessionapi"
 )
-
-// Allow the bare apex usetelos.ai as well as any *.usetelos.ai subdomain. The
-// dashboard is served from the apex, so an origin with no subdomain label must
-// pass — `(.*\.)?` makes the subdomain optional (`usetelos.ai` and
-// `app.usetelos.ai` both match).
-var cloudAllowedOrigin = regexp.MustCompile(`^https://(.*\.)?usetelos\.ai$|^http://localhost(:[0-9]+)?$|^http://127\.0\.0\.1(:[0-9]+)?$`)
 
 const rootWorkerReconcileInterval = 5 * time.Second
 
@@ -55,7 +48,7 @@ func Run(ctx context.Context, cfg Config, runtime sessionapi.RuntimeIdentity) er
 	authorizer := sessionapi.NewBearerAuthorizer(baseStore, cfg.Auth.Token)
 	sessionapi.RegisterRoutes(mux, reconciler, authorizer, runtime)
 	srv := &http.Server{
-		Handler:           withCloudCORS(mux.ServeHTTP),
+		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -93,21 +86,4 @@ func startRootWorkerReconciler(ctx context.Context, reconciler *controllerReconc
 			}
 		}
 	}()
-}
-
-func withCloudCORS(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if origin := r.Header.Get("Origin"); cloudAllowedOrigin.MatchString(origin) {
-			w.Header().Set("Access-Control-Allow-Origin", origin)
-			w.Header().Set("Access-Control-Allow-Credentials", "true")
-			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept")
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
-			w.Header().Add("Vary", "Origin")
-		}
-		if r.Method == http.MethodOptions {
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-		next.ServeHTTP(w, r)
-	}
 }
