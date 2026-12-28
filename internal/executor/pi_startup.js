@@ -37,6 +37,11 @@ async function connectionConfig(provider, definition, connection) {
   if (!adapter) throw new Error("unsupported inference API: " + definition.api);
   const nativeFetch = globalThis.fetch.bind(globalThis);
   const proxy = connection.proxy_url;
+  // Bun falls back to the process proxy even if fetch receives an empty proxy.
+  const proxyEnv = /^(?:(?:https?|all)_proxy|openclaw_proxy_url)$/i;
+  if (!proxy && Object.entries(process.env).some(([key, value]) => value && proxyEnv.test(key))) {
+    throw new Error("transparent inference requires a proxy-free environment");
+  }
   const headers = {
     // The OpenAI SDK otherwise restores account routing from process.env.
     ...(["openai-completions", "openai-responses"].includes(definition.api) ? {
@@ -66,15 +71,15 @@ async function connectionConfig(provider, definition, connection) {
       // Pi composes models.json and stored-auth headers after registration.
       // Only this connection's headers may reach its native adapter.
       headers,
-      fetch: (input, init) => nativeFetch(input, { ...init, proxy }),
+      fetch: proxy ? (input, init) => nativeFetch(input, { ...init, proxy }) : nativeFetch,
       // Codex WebSocket requests read provider-scoped proxy variables.
       // Tool subprocesses retain the ordinary process environment.
-      env: {
+      env: proxy ? {
         ...options?.env,
         HTTP_PROXY: proxy, HTTPS_PROXY: proxy, ALL_PROXY: proxy,
         http_proxy: proxy, https_proxy: proxy, all_proxy: proxy,
         OPENCLAW_PROXY_URL: proxy, NO_PROXY: "", no_proxy: "",
-      },
+      } : options?.env,
     }),
   };
 }

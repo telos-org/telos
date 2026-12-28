@@ -34,9 +34,8 @@ import (
 	"github.com/telos-org/telos/internal/sessionapi"
 )
 
-// Real HTTP adapters must use the selected account's proxy while bash tools
-// continue to use the deployment's general proxy. Run two Pi invocations at
-// once to catch accidental process-global or shared-file routing changes.
+// Run two Pi processes at once to check that model and tool requests stay
+// separate with both explicit and transparent proxying.
 func TestPiConnectionsRouteModelsAndToolsSeparately(t *testing.T) {
 	binary := os.Getenv("TELOS_TEST_PI_BINARY")
 	if binary == "" {
@@ -46,7 +45,8 @@ func TestPiConnectionsRouteModelsAndToolsSeparately(t *testing.T) {
 		t.Skip("set TELOS_TEST_PI_BINARY to exercise native Pi HTTP transport")
 	}
 	for _, api := range []string{"openai-completions", "openai-responses", "anthropic-messages", "openai-codex-responses"} {
-		t.Run(api, func(t *testing.T) { testPiConnectionTransport(t, binary, api) })
+		t.Run(api, func(t *testing.T) { testPiConnectionTransport(t, binary, api, false) })
+		t.Run(api+"/transparent", func(t *testing.T) { testPiConnectionTransport(t, binary, api, true) })
 	}
 }
 
@@ -78,7 +78,7 @@ func TestLegacyPiFailsTurnWithInferenceConnection(t *testing.T) {
 	}
 }
 
-func testPiConnectionTransport(t *testing.T, binary, api string) {
+func testPiConnectionTransport(t *testing.T, binary, api string, transparent bool) {
 	provider, path := "telos-bifrost", "/v1/chat/completions"
 	baseURL := "https://models.test/v1"
 	switch api {
@@ -97,8 +97,8 @@ func testPiConnectionTransport(t *testing.T, binary, api string) {
 		t.Fatal(err)
 	}
 	var toolRequests atomic.Int32
-	general := piConnectionTestProxy(t, certificate, func(r *http.Request) (string, string) {
-		if r.Host != "tools.test" || r.URL.Path != "/check" {
+	general := piConnectionTestProxy(t, certificate, transparent, func(r *http.Request) (string, string) {
+		if (!transparent && r.Host != "tools.test") || r.URL.Path != "/check" {
 			t.Errorf("model request escaped to general proxy: %s%s", r.Host, r.URL.Path)
 		}
 		toolRequests.Add(1)
@@ -123,8 +123,9 @@ func testPiConnectionTransport(t *testing.T, binary, api string) {
 		if i == 1 {
 			run.modelID = "configured-child-model"
 		}
+		modelHost := "models.test"
 		checkHeaders := func(r *http.Request) {
-			if r.Host != "models.test" || r.URL.Path != path {
+			if r.Host != modelHost || r.URL.Path != path {
 				t.Errorf("tool request escaped to model proxy: %s%s", r.Host, r.URL.Path)
 			}
 			if api == "anthropic-messages" {
@@ -164,7 +165,7 @@ func testPiConnectionTransport(t *testing.T, binary, api string) {
 		}
 		var proxy *httptest.Server
 		if api == "openai-codex-responses" {
-			proxy = piConnectionTestTunnel(t, certificate, func(connection net.Conn, reader *bufio.Reader, r *http.Request) {
+			proxy = piConnectionTestTunnel(t, certificate, transparent, func(connection net.Conn, reader *bufio.Reader, r *http.Request) {
 				checkHeaders(r)
 				if r.Method != "GET" || !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
 					t.Error("Codex must use its WebSocket transport; SSE fallback is not coverage")
@@ -196,7 +197,7 @@ func testPiConnectionTransport(t *testing.T, binary, api string) {
 				}
 			})
 		} else {
-			proxy = piConnectionTestProxy(t, certificate, func(r *http.Request) (string, string) {
+			proxy = piConnectionTestProxy(t, certificate, transparent, func(r *http.Request) (string, string) {
 				checkHeaders(r)
 				body, _ := io.ReadAll(r.Body)
 				call := checkBody(body)
@@ -204,6 +205,12 @@ func testPiConnectionTransport(t *testing.T, binary, api string) {
 			})
 		}
 		defer proxy.Close()
+		endpoint, proxyURL := baseURL, proxy.URL
+		if transparent {
+			modelHost = strings.TrimPrefix(proxy.URL, "https://")
+			endpoint = strings.Replace(baseURL, "models.test", modelHost, 1)
+			proxyURL = ""
+		}
 		dir := filepath.Join(root, run.profileID)
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
@@ -250,7 +257,7 @@ func testPiConnectionTransport(t *testing.T, binary, api string) {
 		}}})
 		write("models.json", modelsData)
 		config := piStartupConfig{Model: provider + "/" + run.modelID, Definition: definition,
-			Connection: &sessionapi.InferenceConnection{ID: run.profileID, Provider: provider, BaseURL: baseURL, ProxyURL: proxy.URL, APIKey: run.key, AuthHeader: i == 1 && api != "anthropic-messages"}}
+			Connection: &sessionapi.InferenceConnection{ID: run.profileID, Provider: provider, BaseURL: endpoint, ProxyURL: proxyURL, APIKey: run.key, AuthHeader: i == 1 && api != "anthropic-messages"}}
 		// The extension is invoked directly to use local test proxy ports. The
 		// operator API separately tests the production address/port allowlist.
 		data, _ := json.Marshal(config)
@@ -258,9 +265,21 @@ func testPiConnectionTransport(t *testing.T, binary, api string) {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		run.command = exec.CommandContext(ctx, binary, "--offline", "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-context-files", "--tools", "bash", "-e", extension, "--model", config.Model, "--thinking", "off", "--mode", "text", "--print", "Run the tool, then report success.")
+		tools, ambient := "https://tools.test", general.URL
+		if transparent {
+			tools, ambient = general.URL, ""
+		}
 		run.command.Env = append(os.Environ(), "HOME="+dir, "PI_CODING_AGENT_DIR="+dir, "PI_TELEMETRY=0", "TELOS_PI_STARTUP_CONFIG="+configPath,
-			"OPENAI_ORG_ID=stale-sdk-org", "OPENAI_PROJECT_ID=stale-sdk-project",
-			"HTTP_PROXY="+general.URL, "HTTPS_PROXY="+general.URL, "http_proxy="+general.URL, "https_proxy="+general.URL, "OPENCLAW_PROXY_URL="+general.URL, "NO_PROXY=", "no_proxy=", "NODE_EXTRA_CA_CERTS="+caPath, "SSL_CERT_FILE="+caPath, "CURL_CA_BUNDLE="+caPath)
+			"OPENAI_ORG_ID=stale-sdk-org", "OPENAI_PROJECT_ID=stale-sdk-project", "PI_TEST_TOOL_URL="+tools+"/check",
+			"HTTP_PROXY="+ambient, "HTTPS_PROXY="+ambient, "http_proxy="+ambient, "https_proxy="+ambient, "OPENCLAW_PROXY_URL="+ambient,
+			"ALL_PROXY=", "all_proxy=", "NO_PROXY=", "no_proxy=", "NODE_EXTRA_CA_CERTS="+caPath, "SSL_CERT_FILE="+caPath, "CURL_CA_BUNDLE="+caPath)
+		if transparent && i == 0 && api == "openai-responses" {
+			bad := exec.CommandContext(ctx, binary, run.command.Args[1:]...)
+			bad.Env = append(run.command.Environ(), "HTTPS_PROXY="+general.URL)
+			if out, err := bad.CombinedOutput(); err == nil || !bytes.Contains(out, []byte("transparent inference requires a proxy-free environment")) {
+				t.Fatalf("Pi accepted ambient tool proxy: %v\n%s", err, out)
+			}
+		}
 		run.command.Stdout, run.command.Stderr = &run.output, &run.output
 		if err := run.command.Start(); err != nil {
 			t.Fatal(err)
@@ -289,7 +308,7 @@ func piConnectionCompletion(delta map[string]any, finish string) string {
 	return "data: " + string(data) + "\n\ndata: " + string(done) + "\n\ndata: [DONE]\n\n"
 }
 
-const piConnectionToolArguments = `{"command":"test \"$OPENAI_ORG_ID\" = stale-sdk-org && test \"$OPENAI_PROJECT_ID\" = stale-sdk-project && curl --fail --silent https://tools.test/check"}`
+const piConnectionToolArguments = `{"command":"test \"$OPENAI_ORG_ID\" = stale-sdk-org && test \"$OPENAI_PROJECT_ID\" = stale-sdk-project && curl --fail --silent \"$PI_TEST_TOOL_URL\""}`
 const piConnectionFinalText = "Complete.\n<status>CONCEDE</status>"
 
 func piConnectionResponseEvents(tool bool) []map[string]any {
@@ -402,9 +421,9 @@ func piConnectionWriteFrame(writer io.Writer, opcode byte, data []byte) error {
 	return err
 }
 
-func piConnectionTestProxy(t *testing.T, certificate tls.Certificate, respond func(*http.Request) (string, string)) *httptest.Server {
+func piConnectionTestProxy(t *testing.T, certificate tls.Certificate, transparent bool, respond func(*http.Request) (string, string)) *httptest.Server {
 	t.Helper()
-	return piConnectionTestTunnel(t, certificate, func(connection net.Conn, _ *bufio.Reader, request *http.Request) {
+	return piConnectionTestTunnel(t, certificate, transparent, func(connection net.Conn, _ *bufio.Reader, request *http.Request) {
 		kind, body := respond(request)
 		response := &http.Response{StatusCode: 200, ProtoMajor: 1, ProtoMinor: 1, Header: http.Header{"Content-Type": {kind}}, Body: io.NopCloser(strings.NewReader(body)), ContentLength: int64(len(body)), Close: true}
 		if err := response.Write(connection); err != nil {
@@ -413,11 +432,11 @@ func piConnectionTestProxy(t *testing.T, certificate tls.Certificate, respond fu
 	})
 }
 
-func piConnectionTestTunnel(t *testing.T, certificate tls.Certificate, respond func(net.Conn, *bufio.Reader, *http.Request)) *httptest.Server {
+func piConnectionTestTunnel(t *testing.T, certificate tls.Certificate, transparent bool, respond func(net.Conn, *bufio.Reader, *http.Request)) *httptest.Server {
 	t.Helper()
 	var connections sync.WaitGroup
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodConnect {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !transparent && r.Method != http.MethodConnect {
 			t.Errorf("expected CONNECT, got %s", r.Method)
 			w.WriteHeader(http.StatusBadRequest)
 			return
@@ -431,6 +450,10 @@ func piConnectionTestTunnel(t *testing.T, certificate tls.Certificate, respond f
 		defer connections.Done()
 		defer connection.Close()
 		_ = connection.SetDeadline(time.Now().Add(15 * time.Second))
+		if transparent {
+			respond(connection, buffered.Reader, r)
+			return
+		}
 		_, _ = buffered.WriteString("HTTP/1.1 200 Connection Established\r\n\r\n")
 		_ = buffered.Flush()
 		secure := tls.Server(connection, &tls.Config{Certificates: []tls.Certificate{certificate}, MinVersion: tls.VersionTLS12})
@@ -444,6 +467,12 @@ func piConnectionTestTunnel(t *testing.T, certificate tls.Certificate, respond f
 		defer request.Body.Close()
 		respond(secure, reader, request)
 	}))
+	if transparent {
+		server.TLS = &tls.Config{Certificates: []tls.Certificate{certificate}, MinVersion: tls.VersionTLS12}
+		server.StartTLS()
+	} else {
+		server.Start()
+	}
 	t.Cleanup(func() { server.Close(); connections.Wait() })
 	return server
 }
@@ -454,7 +483,7 @@ func piConnectionTestCertificate(t *testing.T) (tls.Certificate, []byte) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cert := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "Pi connection test"}, DNSNames: []string{"models.test", "tools.test"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, BasicConstraintsValid: true, IsCA: true}
+	cert := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "Pi connection test"}, DNSNames: []string{"models.test", "tools.test"}, IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, BasicConstraintsValid: true, IsCA: true}
 	der, err := x509.CreateCertificate(rand.Reader, cert, cert, &key.PublicKey, key)
 	if err != nil {
 		t.Fatal(err)
