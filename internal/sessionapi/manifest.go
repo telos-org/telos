@@ -1,6 +1,7 @@
 package sessionapi
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -412,12 +413,40 @@ func MutateManifest(path string, mutate func(*Manifest) error) (*Manifest, error
 	})
 }
 
+// BindManifest commits bootstrap changes before any workers start. Preserve
+// the original manifest on ordinary restarts.
+func BindManifest(path string, bind func(*Manifest) error) error {
+	_, err := withLockedManifest(path, func(m *Manifest) error {
+		before, err := json.MarshalIndent(m, "", "  ")
+		if err != nil {
+			return err
+		}
+		if err := bind(m); err != nil {
+			return err
+		}
+		after, err := json.MarshalIndent(m, "", "  ")
+		if err != nil || bytes.Equal(before, after) {
+			return err
+		}
+		if err := writeFileAtomic(path, append(after, '\n'), 0o600); err != nil {
+			return err
+		}
+		dir, err := os.Open(filepath.Dir(path))
+		if err != nil {
+			return err
+		}
+		defer dir.Close()
+		return dir.Sync()
+	})
+	return err
+}
+
 func withLockedManifest(path string, action func(*Manifest) error) (*Manifest, error) {
 	lockPath := path + ".lock"
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
-	lock, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
+	lock, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return nil, err
 	}

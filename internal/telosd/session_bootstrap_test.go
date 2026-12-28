@@ -2,6 +2,7 @@ package telosd
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -289,8 +290,20 @@ func TestConfiguredSessionRestartsWithoutReseedingOrRequiringDownloads(t *testin
 	}); err != nil {
 		t.Fatal(err)
 	}
+	before, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := prepare(); err != nil {
 		t.Fatal(err)
+	}
+	after, err := os.Stat(path)
+	if err != nil || !os.SameFile(before, after) {
+		t.Fatal("replaced an unchanged session on restart")
+	}
+	b.Restore.CreatedAt = "unrelated"
+	if err := prepare(); err == nil {
+		t.Fatal("accepted a different session with the same restore marker")
 	}
 	resumed, err := sessionapi.ReadManifest(path)
 	if err != nil || resumed.Config.Model != "test/two" || resumed.Paused || resumed.CreatedAt != manifest.CreatedAt {

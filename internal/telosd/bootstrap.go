@@ -69,8 +69,7 @@ func (b *BootstrapConfig) prepare(ctx context.Context, store *sessionapi.FileSto
 	if !found {
 		return fmt.Errorf("configured session is missing")
 	}
-	_, err = sessionapi.MutateManifest(filepath.Join(store.Root, b.ID, "session.json"), b.bind)
-	return err
+	return sessionapi.BindManifest(filepath.Join(store.Root, b.ID, "session.json"), b.bind)
 }
 
 func (b *BootstrapConfig) bind(m *sessionapi.Manifest) error {
@@ -78,9 +77,13 @@ func (b *BootstrapConfig) bind(m *sessionapi.Manifest) error {
 		m.Provenance["cloud_session_id"] != b.ID || m.Provenance["cloud_session_name"] != b.Name {
 		return fmt.Errorf("configured session identity changed")
 	}
-	if r := b.Restore; r != nil && m.RestoredFrom != r.ID {
+	r := b.Restore
+	if r != nil && m.CreatedAt != r.CreatedAt {
+		return fmt.Errorf("restored session creation time changed")
+	}
+	if r != nil && m.RestoredFrom != r.ID {
 		setup := m.Setup()
-		if m.CreatedAt != r.CreatedAt || setup.SpecVersion != r.SpecVersion || setup.PackageDigest != b.PackageDigest ||
+		if setup.SpecVersion != r.SpecVersion || setup.PackageDigest != b.PackageDigest ||
 			!m.Paused || m.Intervention != nil || m.DesiredStatus != sessionapi.DesiredStatusRunning {
 			return fmt.Errorf("expected the paused session from the selected checkpoint")
 		}
