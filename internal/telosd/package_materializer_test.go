@@ -64,8 +64,8 @@ func TestApplyPackageMaterializerHydratesReferencedSkills(t *testing.T) {
 		if got := r.Header.Get("X-Telos-Deployment-Id"); got != "dep_123" {
 			t.Fatalf("X-Telos-Deployment-Id = %q", got)
 		}
-		if got := r.Header.Get("X-Telos-Registry-Revision-Id"); got != "rev_123" {
-			t.Fatalf("X-Telos-Registry-Revision-Id = %q", got)
+		if r.Header.Get("X-Telos-Registry-Revision-Id") != "" {
+			t.Fatal("forwarded stale registry identity from the worker environment")
 		}
 		switch {
 		case strings.Contains(r.URL.Path, "/packages/blobs/"):
@@ -85,11 +85,14 @@ func TestApplyPackageMaterializerHydratesReferencedSkills(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	t.Setenv("TELOS_PACKAGE_BUNDLE_BASE_URL", server.URL+"/api/packages/blobs")
-	t.Setenv("TELOS_SESSION_ID", "dep_123")
-	t.Setenv("TELOS_REGISTRY_REVISION_ID", "rev_123")
-
-	materializer := newApplyPackageMaterializer(root, "runtime-token")
+	t.Setenv("TELOS_SESSION_ID", "unrelated")
+	t.Setenv("TELOS_REGISTRY_REVISION_ID", "unrelated")
+	t.Setenv(spec.AddedSkillsEnv, "")
+	bootstrap := BootstrapConfig{ID: "dep_123", PackageRoot: root, BundleBaseURL: server.URL + "/api/packages/blobs"}
+	materializer := newApplyPackageMaterializer("", "runtime-token")
+	if err := bootstrap.configure(materializer); err != nil {
+		t.Fatal(err)
+	}
 	materializer.client = server.Client()
 
 	path, err := materializer.Ensure(context.Background(), pkg.Digest)
