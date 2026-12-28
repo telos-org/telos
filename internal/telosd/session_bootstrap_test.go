@@ -2,7 +2,6 @@ package telosd
 
 import (
 	"context"
-	"io"
 	"path/filepath"
 	"testing"
 
@@ -12,7 +11,6 @@ import (
 type fakeReconcileStore struct {
 	sessions []sessionapi.Session
 	creates  []sessionapi.SessionCreateRequest
-	stops    []string
 }
 
 func (s *fakeReconcileStore) Create(req sessionapi.SessionCreateRequest) (*sessionapi.Session, error) {
@@ -38,45 +36,6 @@ func (s *fakeReconcileStore) Create(req sessionapi.SessionCreateRequest) (*sessi
 
 func (s *fakeReconcileStore) List() ([]sessionapi.Session, error) {
 	return append([]sessionapi.Session{}, s.sessions...), nil
-}
-
-func (s *fakeReconcileStore) Stop(id string) (*sessionapi.Session, error) {
-	s.stops = append(s.stops, id)
-	for i := range s.sessions {
-		if s.sessions[i].SessionID == id {
-			s.sessions[i].Status = sessionapi.StatusStopped
-			return &s.sessions[i], nil
-		}
-	}
-	return &sessionapi.Session{SessionID: id, Status: sessionapi.StatusStopped}, nil
-}
-
-func (s *fakeReconcileStore) Spec(string) (*sessionapi.SessionSpecResponse, error) {
-	return nil, sessionapi.ErrNotFound
-}
-func (s *fakeReconcileStore) UpdateSpec(string, sessionapi.SessionSpecUpdateRequest) (*sessionapi.SessionSpecUpdateResponse, error) {
-	return nil, sessionapi.ErrNotFound
-}
-func (s *fakeReconcileStore) Pause(string, bool, sessionapi.Note) (*sessionapi.Session, error) {
-	return nil, sessionapi.ErrNotFound
-}
-func (s *fakeReconcileStore) Resume(string, sessionapi.Note) (*sessionapi.Session, error) {
-	return nil, sessionapi.ErrNotFound
-}
-func (s *fakeReconcileStore) Exec(context.Context, string, sessionapi.ExecRequest) (*sessionapi.ExecResponse, error) {
-	return nil, sessionapi.ErrNotFound
-}
-func (s *fakeReconcileStore) Get(string) (*sessionapi.Session, error) {
-	return nil, sessionapi.ErrNotFound
-}
-func (s *fakeReconcileStore) Transcript(string) (string, error) {
-	return "", sessionapi.ErrNotFound
-}
-func (s *fakeReconcileStore) WriteWorkspace(string, io.Writer) error {
-	return sessionapi.ErrNotFound
-}
-func (s *fakeReconcileStore) Events(string) ([]sessionapi.SessionEvent, error) {
-	return nil, sessionapi.ErrNotFound
 }
 
 func TestSessionBootstrapReconcilerCreatesDesiredPackageSession(t *testing.T) {
@@ -150,8 +109,8 @@ func TestSessionBootstrapMatchesCloudSessionNameBeforeSpecName(t *testing.T) {
 	}}); err != nil {
 		t.Fatalf("reconcile: %v", err)
 	}
-	if len(store.creates) != 0 || len(store.stops) != 0 {
-		t.Fatalf("expected no changes, creates=%#v stops=%#v", store.creates, store.stops)
+	if len(store.creates) != 0 {
+		t.Fatalf("expected no changes, creates=%#v", store.creates)
 	}
 }
 
@@ -217,8 +176,8 @@ func TestSessionBootstrapCanBeDisabled(t *testing.T) {
 
 	startSessionBootstrapReconciler(context.Background(), store, nil)
 
-	if len(store.creates) != 0 || len(store.stops) != 0 {
-		t.Fatalf("expected disabled bootstrap to do nothing, creates=%#v stops=%#v", store.creates, store.stops)
+	if len(store.creates) != 0 {
+		t.Fatalf("expected disabled bootstrap to do nothing, creates=%#v", store.creates)
 	}
 }
 
@@ -245,8 +204,8 @@ func TestSessionBootstrapNoopsWhenDigestMatches(t *testing.T) {
 	}}); err != nil {
 		t.Fatalf("reconcile: %v", err)
 	}
-	if len(store.creates) != 0 || len(store.stops) != 0 {
-		t.Fatalf("expected no changes, creates=%#v stops=%#v", store.creates, store.stops)
+	if len(store.creates) != 0 {
+		t.Fatalf("expected no changes, creates=%#v", store.creates)
 	}
 }
 
@@ -274,7 +233,7 @@ func TestSessionBootstrapDoesNotOverwriteUpdatedPackageDigest(t *testing.T) {
 	}}); err != nil {
 		t.Fatalf("reconcile: %v", err)
 	}
-	if len(store.creates) != 0 || len(store.stops) != 0 {
-		t.Fatalf("expected bootstrap seed to leave updated session alone, creates=%#v stops=%#v", store.creates, store.stops)
+	if len(store.creates) != 0 {
+		t.Fatalf("expected bootstrap seed to leave updated session alone, creates=%#v", store.creates)
 	}
 }
