@@ -98,7 +98,7 @@ Run a service for a shared reading list.
   returns it.
 ```
 
-The rules under Permissions are plain language. The agent turns them into code that checks each visitor's [role](environment.md#what-they-can-do).
+The rules under Permissions are plain language. The agent turns them into code that checks each visitor's [role](environment.md#service-level-what-they-can-do).
 
 At a framework level, the above example covers the minimal required items. [Goals](goals.md) walks through everything else a goal specification can include: frontmatter, skills, rubrics, and packages.
 
@@ -238,7 +238,7 @@ Costs come in two lines: `Cloud` (compute and storage) and `Inference` (through 
 
 Once ready, open the service in your browser and verify that the behavior is as desired.
 
-By default, only your workspace can open the service. To let anyone browse the list, open the Goal on the web, click **Share**, and set "Anyone with the link" to "Service only". Signed-out visitors can now see the books, as the spec says. See [Access](environment.md#access) for other ways to share.
+By default, only members of your workspace can open the service, so "anyone can browse books" means anyone in your workspace. To let people outside it browse too, open the Goal on the web, click **Share**, and set **Anyone with the link** to **Service only**. See [Access Model](environment.md#access-model) for other ways to share.
 
 Congratulations! Your first Goal is live.
 

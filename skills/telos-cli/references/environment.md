@@ -93,45 +93,15 @@ A few additional details on this feature:
 - One credential can serve multiple declared hosts.
 - Only owners and admins of a workspace can create, edit, or delete credentials.
 
-## Access
+## Access Model
 
-Two separate settings control access to a Goal's service: who can open it, and what they can do there.
+Telos uses a visitor's identity to determine their level of access to a Goal's service.
 
-### Who can open it
-
-You set this in the Goal's Share menu. Workspace members can always open the service. Owners and admins can also let in:
-
-- **Specific people:** invite them by email. An invite is for that one Goal only, and it can always be revoked.
-- **Anyone with the link:** anyone can open the service without signing in. This is off by default.
-
-For each, choose "Service only" or "Service and goal", which also shows them a read-only Goal page.
-
-### What they can do
-
-You set this in your goal spec. Write what each role can do in plain language. For example, for a reading list:
-
-```markdown
-- Anyone can browse books.
-- Only invited people, workspace members, and access tokens can add books.
-- Only admins and owners can delete books.
-```
-
-The agent then interprets your rules and enforces them in the service's code.
-
-| Role | Who |
-|---|---|
-| `anyone` | Everyone else, when "Anyone with the link" is on |
-| `invited` | Someone invited to the Goal by email |
-| `member` | A member of the Goal's workspace |
-| `admin` | An admin of the Goal's workspace |
-| `owner` | An owner of the Goal's workspace |
-| `token` | A program using an access token, created and revoked in the Goal's dashboard |
-
-### Signing in
+### Authentication
 
 There are two ways to establish your identity.
 
-In a browser, sign in with Telos. Visitors who need to sign in are sent to sign in, then returned to the page they asked for. With "Anyone with the link" on, whatever your spec opens to `anyone` works without signing in. A sign-in lasts 8 hours.
+In a browser, sign in with Telos. Visitors who need to sign in are sent to sign in, then returned to the page they asked for.
 
 From a program (e.g. a script or `curl`), send an access token in the `Telos-Token` header:
 
@@ -140,4 +110,40 @@ curl https://reading-list-c7d2f0a4e8.usetelos.ai/books \
   -H 'Telos-Token: <token>'
 ```
 
-Workspace owners and admins can create and revoke tokens in the Goal's dashboard in the web UI. A token is shown once, when it is created, and stops working as soon as it is revoked.
+Workspace owners and admins can create and revoke tokens in the Goal's dashboard in the web UI. A token is shown once, when it is created, and stops working as soon as it is revoked. A program using one always has the `token` role, whoever created it.
+
+### Authorization
+
+#### Platform-level: who can open the service
+
+Telos checks this before a request reaches the service. By default, only members of the Goal's workspace can open it. From the Goal's **Share** menu, owners and admins can also let in:
+
+- **Specific people:** invite them by email. An invite is for that one Goal only, and it can always be revoked.
+- **Anyone with the link:** anyone can open the service without signing in. This is off by default.
+
+For each, choose **Service only** or **Service and goal**, which also shows them a read-only Goal page.
+
+#### Service-level: what they can do
+
+The generated service receives each visitor's identity and can restrict actions based on their role:
+
+| Role | Who |
+|---|---|
+| `anyone` | Everyone else, when **Anyone with the link** is on |
+| `invited` | Someone invited to the Goal by email |
+| `member` | A member of the Goal's workspace |
+| `admin` | An admin of the Goal's workspace |
+| `owner` | An owner of the Goal's workspace |
+| `token` | A program using an access token, created and revoked in the Goal's dashboard |
+
+Set the rules in your goal spec. For example, for a reading list:
+
+```markdown
+- Anyone can browse books.
+- Only invited people, workspace members, and access tokens can add books.
+- Only admins and owners can delete books.
+```
+
+Write them in natural language; no special strings are needed. The agent interprets them and enforces them in the service's code.
+
+"Anyone" does not mean public by default; it means anyone who can open the service.
