@@ -14,7 +14,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/telos-org/telos/internal/cli"
 	"github.com/telos-org/telos/internal/cloud"
 	"github.com/telos-org/telos/internal/config"
 	"github.com/telos-org/telos/internal/sessionapi"
@@ -217,7 +216,7 @@ func TestResolveLocalRunConfigUsesEnvironmentDefaults(t *testing.T) {
 	}
 }
 
-func TestResolveLocalRunConfigRequiresModelAndDefaultsThinking(t *testing.T) {
+func TestResolveLocalRunConfigRequiresModel(t *testing.T) {
 	t.Setenv("TELOS_MODEL", "")
 	t.Setenv("TELOS_THINKING", "")
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
@@ -237,8 +236,8 @@ func TestResolveLocalRunConfigRequiresModelAndDefaultsThinking(t *testing.T) {
 	if cfg.Model != "custom/model" {
 		t.Fatalf("model: got %q", cfg.Model)
 	}
-	if cfg.Thinking != cli.DefaultLocalThinking {
-		t.Fatalf("thinking: got %q, want %q", cfg.Thinking, cli.DefaultLocalThinking)
+	if cfg.Thinking != "" {
+		t.Fatalf("unexpected thinking override %q", cfg.Thinking)
 	}
 }
 

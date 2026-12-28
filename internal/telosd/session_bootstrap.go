@@ -18,10 +18,7 @@ type cloudBootstrapSession struct {
 	PackageDigest  string `json:"package_digest"`
 }
 
-const (
-	defaultCloudSessionThinking = "medium"
-	cloudAgentTimeoutEnvVar     = "TELOS_AGENT_TIMEOUT_SEC"
-)
+const cloudAgentTimeoutEnvVar = "TELOS_AGENT_TIMEOUT_SEC"
 
 type sessionBootstrapReconciler struct {
 	packageRoot  string
@@ -139,13 +136,6 @@ func (r sessionBootstrapReconciler) packagePathForDigest(digest string) (string,
 	return packagePath, nil
 }
 
-func cloudSessionThinking() string {
-	if thinking := strings.TrimSpace(os.Getenv("TELOS_CLOUD_DEFAULT_THINKING")); thinking != "" {
-		return thinking
-	}
-	return defaultCloudSessionThinking
-}
-
 func cloudAgentTimeoutSec() *int {
 	return envOptionalNonNegativeInt(cloudAgentTimeoutEnvVar)
 }
@@ -153,7 +143,7 @@ func cloudAgentTimeoutSec() *int {
 func cloudControllerDefaults() controllerDefaults {
 	return controllerDefaults{
 		Model:           strings.TrimSpace(os.Getenv("TELOS_CLOUD_DEFAULT_MODEL")),
-		Thinking:        cloudSessionThinking(),
+		Thinking:        strings.TrimSpace(os.Getenv("TELOS_CLOUD_DEFAULT_THINKING")),
 		AgentTimeoutSec: cloudAgentTimeoutSec(),
 	}
 }

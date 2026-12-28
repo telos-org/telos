@@ -277,7 +277,7 @@ func TestCreateLocalSession(t *testing.T) {
 
 	session, err := CreateLocalSession(specPath, LocalRunConfig{
 		Model:    "test-model",
-		Thinking: "medium",
+		Thinking: "high",
 	})
 	if err != nil {
 		t.Fatalf("CreateLocalSession: %v", err)
@@ -316,6 +316,9 @@ func TestCreateLocalSession(t *testing.T) {
 	if cfg["model"] != "test-model" {
 		t.Errorf("manifest model: got %v", cfg["model"])
 	}
+	if cfg["thinking"] != "high" {
+		t.Errorf("manifest thinking: got %v", cfg["thinking"])
+	}
 
 	// Verify spec was copied
 	specDir := filepath.Join(session.SessionDir, "specs", "cli-test")
@@ -343,8 +346,8 @@ func TestCreateLocalSessionDefaultsOnlyThinking(t *testing.T) {
 	if manifest.Config.Model != "" {
 		t.Fatalf("unexpected model %q", manifest.Config.Model)
 	}
-	if manifest.Config.Thinking != DefaultLocalThinking {
-		t.Fatalf("thinking: got %q, want %q", manifest.Config.Thinking, DefaultLocalThinking)
+	if manifest.Config.Thinking != "medium" {
+		t.Fatalf("thinking: got %q, want medium", manifest.Config.Thinking)
 	}
 }
 

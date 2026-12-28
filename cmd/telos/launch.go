@@ -56,7 +56,7 @@ Apply changes:
 		includeDiff = fs.Bool("diff", false, "Show spec and skill file diffs during deployment. Add --dry-run to preview only.")
 	}
 	modelHelp := "PROVIDER/MODEL_ID (required for local runs unless $TELOS_MODEL is set)"
-	thinkingHelp := "Thinking effort: low, medium, high, or xhigh (default $TELOS_THINKING, then high)"
+	thinkingHelp := "Thinking effort: low, medium, high, or xhigh (default $TELOS_THINKING, then " + sessionapi.DefaultThinking + ")"
 	if command == "apply" {
 		modelHelp = "telos/default, telos/max, or NAME/MODEL_ID for a saved API key or subscription (default for a new Goal: $TELOS_MODEL, then the workspace default)"
 		thinkingHelp = "Thinking effort: low, medium, high, or xhigh, or any level the model supports when updating (default for a new Goal: $TELOS_THINKING, then the workspace default)"

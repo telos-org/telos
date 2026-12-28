@@ -618,6 +618,7 @@ func TestStoppedFailedControllerIsNotResupervised(t *testing.T) {
 func testControllerDefaults(t *testing.T) controllerDefaults {
 	t.Helper()
 	t.Setenv("TELOS_CLOUD_DEFAULT_MODEL", "test/model")
+	t.Setenv("TELOS_CLOUD_DEFAULT_THINKING", "")
 	return cloudControllerDefaults()
 }
 
@@ -626,8 +627,8 @@ func assertManagedSessionDefaults(t *testing.T, session *sessionapi.Session) {
 	if got, _ := session.Config["model"].(string); got != "test/model" {
 		t.Fatalf("model = %q want %q", got, "test/model")
 	}
-	if got, _ := session.Config["thinking"].(string); got != defaultCloudSessionThinking {
-		t.Fatalf("thinking = %q want %q", got, defaultCloudSessionThinking)
+	if got := session.Config["thinking"]; got != "medium" {
+		t.Fatalf("thinking = %v, want medium", got)
 	}
 	if _, ok := session.Config["agent_timeout_sec"]; ok {
 		t.Fatalf("agent_timeout_sec should not default for controllers: %v", session.Config["agent_timeout_sec"])

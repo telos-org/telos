@@ -158,8 +158,8 @@ func TestSessionBootstrapMatchesCloudSessionNameBeforeSpecName(t *testing.T) {
 func TestCloudSessionThinkingUsesEnvOverride(t *testing.T) {
 	t.Setenv("TELOS_CLOUD_DEFAULT_THINKING", "low")
 
-	if got := cloudSessionThinking(); got != "low" {
-		t.Fatalf("cloudSessionThinking = %q", got)
+	if got := cloudControllerDefaults().Thinking; got != "low" {
+		t.Fatalf("configured thinking = %q, want low", got)
 	}
 }
 

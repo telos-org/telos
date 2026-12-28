@@ -3,6 +3,7 @@ package executor
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -32,13 +33,10 @@ const piEnvPromptMaxBytes = 256 * 1024
 
 // NewPiExecutor creates a new Pi executor.
 func NewPiExecutor(p *platform.LocalPlatform, model, thinking string, timeout int) *PiExecutor {
-	if thinking == "" {
-		thinking = "medium"
-	}
 	return &PiExecutor{
 		Platform: p,
 		Model:    model,
-		Thinking: thinking,
+		Thinking: cmp.Or(thinking, sessionapi.DefaultThinking),
 		Timeout:  timeout,
 	}
 }

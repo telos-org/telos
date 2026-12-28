@@ -20,8 +20,6 @@ import (
 	"github.com/telos-org/telos/internal/spec"
 )
 
-const DefaultLocalThinking = "high"
-
 // LocalRunConfig holds configuration for local PVG runs.
 type LocalRunConfig struct {
 	Workspace       string
@@ -302,11 +300,7 @@ func createPiExecutor(workspace string, cfg LocalRunConfig) (*executor.PiExecuto
 		return nil, fmt.Errorf("Local runs use the pi coding agent, but `pi` is not on your PATH. Install it with `npm install -g @earendil-works/pi-coding-agent`, then run `pi` and use `/login` to configure model credentials.")
 	}
 	p := platform.NewLocalPlatform(workspace)
-	thinking := cfg.Thinking
-	if thinking == "" {
-		thinking = DefaultLocalThinking
-	}
-	return executor.NewPiExecutor(p, cfg.Model, thinking, cfg.AgentTimeoutSec), nil
+	return executor.NewPiExecutor(p, cfg.Model, cfg.Thinking, cfg.AgentTimeoutSec), nil
 }
 
 // ValidatePiModel checks the model selected for a local run or a saved session.
@@ -346,10 +340,6 @@ func specDataSHA256(data []byte) string {
 }
 
 func writeLocalManifest(sessionDir string, compiled *spec.CompiledEnvironment, sourceSpecPath string, sessionSpecPath string, state *game.PVGState, cfg LocalRunConfig, workspace *sessionapi.Workspace, currentRevision *string, currentSpecVersion *int, specVersions []map[string]any) error {
-	thinking := cfg.Thinking
-	if thinking == "" {
-		thinking = DefaultLocalThinking
-	}
 	manifestPath := filepath.Join(sessionDir, "session.json")
 	err := sessionapi.WriteInitialManifest(manifestPath, sessionapi.InitialManifest{
 		SessionID:          filepath.Base(sessionDir),
@@ -368,7 +358,7 @@ func writeLocalManifest(sessionDir string, compiled *spec.CompiledEnvironment, s
 			UntilSeconds:    cfg.UntilSeconds,
 			MaxCostUSD:      cfg.MaxCostUSD,
 			AgentTimeoutSec: cfg.AgentTimeoutSec,
-			Thinking:        thinking,
+			Thinking:        cfg.Thinking,
 		},
 		Workspace: workspace,
 		Specs: []sessionapi.InitialManifestSpec{{
@@ -391,7 +381,7 @@ func writeLocalManifest(sessionDir string, compiled *spec.CompiledEnvironment, s
 
 func manifestToConfig(manifest *sessionapi.Manifest) LocalRunConfig {
 	cfg := manifest.Config
-	lrc := LocalRunConfig{
+	return LocalRunConfig{
 		Model:           cfg.Model,
 		Thinking:        cfg.Thinking,
 		Until:           cfg.Until,
@@ -399,10 +389,6 @@ func manifestToConfig(manifest *sessionapi.Manifest) LocalRunConfig {
 		MaxCostUSD:      cfg.MaxCostUSD,
 		AgentTimeoutSec: cfg.AgentTimeoutSec,
 	}
-	if lrc.Thinking == "" {
-		lrc.Thinking = DefaultLocalThinking
-	}
-	return lrc
 }
 
 func finishEpoch(sessionDir string, epochID int, result *game.PVGResult) error {

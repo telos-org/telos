@@ -84,6 +84,9 @@ func (k *SessionKind) UnmarshalJSON(data []byte) error {
 
 // --------- Request types ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
+// DefaultThinking applies when a session has no explicit or inherited effort.
+const DefaultThinking = "medium"
+
 // SessionCreateRequest is the body of POST /api/sessions.
 type SessionCreateRequest struct {
 	SpecMarkdown        *string              `json:"spec_markdown,omitempty"`
