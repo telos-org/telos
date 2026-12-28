@@ -46,6 +46,7 @@ func Run(ctx context.Context, cfg Config, runtime sessionapi.RuntimeIdentity) er
 	}
 	reconciler := newControllerReconciler(baseStore, substrate, materializer, defaults)
 	if b := cfg.Bootstrap; b != nil {
+		reconciler.models = b.Models
 		if err := b.prepare(ctx, baseStore, materializer); err != nil {
 			return fmt.Errorf("bootstrap session: %w", err)
 		}

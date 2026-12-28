@@ -177,6 +177,21 @@ func TestChildSessionsInheritParentInference(t *testing.T) {
 	if explicit.Model != "provider/explicit" || explicit.Thinking != "low" || len(explicit.ModelDefinition) != 0 {
 		t.Fatalf("explicit child settings changed: %+v", explicit)
 	}
+	store.models = map[string]json.RawMessage{"provider/explicit": json.RawMessage(`{"id":"explicit","contextWindow":2048}`)}
+	if _, err := sessionapi.MutateManifest(filepath.Join(*parent.Session.SessionDir, "session.json"), func(m *sessionapi.Manifest) error {
+		m.InferenceConnection = &sessionapi.InferenceConnection{Provider: "provider", BaseURL: "https://provider.test"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	selected := store.inheritParentInference(explicit)
+	if selected.InferenceConnection == nil || string(selected.ModelDefinition) != string(store.models[selected.Model]) {
+		t.Fatal("lost the selected child model or inherited connection")
+	}
+	other := store.inheritParentInference(sessionapi.SessionCreateRequest{ParentSessionID: &parent.Session.SessionID, Model: "other/explicit"})
+	if other.InferenceConnection != nil || len(other.ModelDefinition) != 0 {
+		t.Fatal("crossed provider boundary")
+	}
 }
 
 type recordingSubstrate struct {

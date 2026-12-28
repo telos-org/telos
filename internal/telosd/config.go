@@ -30,6 +30,7 @@ type Config struct {
 }
 
 type BootstrapConfig struct {
+	Models          map[string]json.RawMessage   `json:"models,omitempty"`
 	ID              string                       `json:"id"`
 	Name            string                       `json:"name"`
 	PackageDigest   string                       `json:"package_digest"`
@@ -82,6 +83,15 @@ func (b *BootstrapConfig) validate() error {
 	}
 	if _, err := spec.ParseAddedSkills(b.Skills); err != nil {
 		return err
+	}
+	for name, definition := range b.Models {
+		if len(definition) == 0 || string(definition) == "null" {
+			return fmt.Errorf("missing model definition")
+		}
+		entry := sessionapi.InferenceSettings{Model: name, Thinking: b.Inference.Thinking, ModelDefinition: definition}
+		if err := entry.ValidateInitial(); err != nil {
+			return err
+		}
 	}
 	return b.Inference.ValidateInitial()
 }

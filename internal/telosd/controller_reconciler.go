@@ -3,6 +3,7 @@ package telosd
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -31,6 +32,7 @@ type controllerDefaults struct {
 }
 
 type controllerReconciler struct {
+	models map[string]json.RawMessage
 	*sessionapi.FileStore
 	substrate    sessionSubstrate
 	materializer packageMaterializer
@@ -241,6 +243,9 @@ func (s *controllerReconciler) inheritParentInference(req sessionapi.SessionCrea
 			}
 			if c := m.InferenceConnection; c != nil && strings.HasPrefix(req.Model, c.Provider+"/") {
 				req.InferenceConnection = c
+				if len(req.ModelDefinition) == 0 {
+					req.ModelDefinition = s.models[req.Model]
+				}
 			}
 			req.InferenceGeneration = m.Config.InferenceGeneration
 		}
