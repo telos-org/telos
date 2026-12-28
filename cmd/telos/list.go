@@ -272,7 +272,7 @@ func listCloudSessions(contextOverride string, jsonOut bool, limit int, wide boo
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 	if wide {
-		fmt.Fprintln(w, "ID\tNAME\tSTATUS\tREVISION\tSERVICE\tCLOUD\tINFERENCE")
+		fmt.Fprintln(w, "ID\tNAME\tSTATUS\tREVISION\tPACKAGE\tRUNTIME\tMODEL\tSERVICE\tCLOUD\tINFERENCE")
 	} else {
 		fmt.Fprintln(w, "ID\tNAME\tSTATUS\tSERVICE")
 	}
@@ -280,11 +280,14 @@ func listCloudSessions(contextOverride string, jsonOut bool, limit int, wide boo
 		serviceURL := optionalSessionString(session.ServiceURL)
 		if wide {
 			cloudSpend, inference := costCells(costs[index])
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 				session.ID,
 				session.Name,
 				cloudSessionStatusCell(session),
 				orDash(revisionNumber(session)),
+				orDash(session.PackageRef),
+				optionalSessionString(session.RuntimeVersion),
+				orDash(cloudSessionModel(session)),
 				serviceURL,
 				cloudSpend,
 				inference,

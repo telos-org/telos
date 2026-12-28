@@ -276,40 +276,8 @@ func TestInferenceCLIProcess(t *testing.T) {
 	if index == -1 {
 		os.Exit(2)
 	}
-	args := os.Args[index+1:]
-	switch args[0] {
-	case "apply":
-		cmdApply(args[1:])
-	case "run":
-		cmdRun(args[1:])
-	case "config":
-		cmdConfig(args[1:])
-	case "list":
-		cmdList(args[1:])
-	case "describe":
-		cmdDescribe(args[1:])
-	case "logs":
-		cmdLogs(args[1:])
-	case "pause":
-		cmdPause(args[1:])
-	case "resume":
-		cmdResume(args[1:])
-	case "exec":
-		cmdExec(args[1:])
-	case "propose":
-		cmdPropose(args[1:])
-	case "review":
-		cmdReview(args[1:])
-	case "comment":
-		cmdComment(args[1:])
-	case "delete":
-		cmdDelete(args[1:])
-	case "pull":
-		cmdPull(args[1:])
-	default:
-		os.Args = append([]string{os.Args[0]}, args...)
-		main()
-	}
+	os.Args = append([]string{os.Args[0]}, os.Args[index+1:]...)
+	main()
 	os.Exit(0)
 }
 

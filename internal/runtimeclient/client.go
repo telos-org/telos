@@ -16,9 +16,10 @@ import (
 	"github.com/telos-org/telos/internal/sessionapi"
 )
 
+var UserAgent = "telos-cli/dev"
+
 const (
 	DefaultTimeout = 30 * time.Second
-	UserAgent      = "telos-cli"
 )
 
 type Client struct {

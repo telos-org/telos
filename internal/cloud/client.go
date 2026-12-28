@@ -24,10 +24,12 @@ import (
 	"github.com/telos-org/telos/internal/sessionapi"
 )
 
+var UserAgent = "telos-cli/dev"
+var OnDeprecated func()
+
 const (
 	DefaultAPIEndpoint = "https://api.usetelos.ai"
 	DefaultTimeout     = 30 * time.Second
-	UserAgent          = "telos-cli"
 
 	readMaxAttempts = 3
 	readRetryDelay  = 250 * time.Millisecond
@@ -826,7 +828,11 @@ func (c *Client) doRawContext(ctx context.Context, method, path string, body []b
 	if strings.TrimSpace(c.OrgID) != "" {
 		req.Header.Set("X-Telos-Org-Id", strings.TrimSpace(c.OrgID))
 	}
-	return c.HTTP.Do(req)
+	resp, err := c.HTTP.Do(req)
+	if err == nil && resp.Header.Get("X-Telos-CLI-Deprecated") == "true" && OnDeprecated != nil {
+		OnDeprecated()
+	}
+	return resp, err
 }
 
 // getJSONWithRetry is opt-in for monitoring GETs. Keep writes and token claims

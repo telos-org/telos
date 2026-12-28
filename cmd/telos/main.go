@@ -6,6 +6,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sync"
+
+	"github.com/telos-org/telos/internal/cloud"
+	"github.com/telos-org/telos/internal/runtimeclient"
 
 	"github.com/telos-org/telos/internal/sessionworker"
 )
@@ -14,6 +18,12 @@ import (
 var Version = "dev"
 
 func main() {
+	cloud.UserAgent = "telos-cli/" + Version
+	runtimeclient.UserAgent = cloud.UserAgent
+	cloud.OnDeprecated = sync.OnceFunc(func() {
+		fmt.Fprintln(os.Stderr, "warning: Support for this CLI version is ending. Run `telos update`.")
+	})
+
 	if len(os.Args) == 2 && os.Args[1] == "--version" {
 		fmt.Println("telos " + Version)
 		return
