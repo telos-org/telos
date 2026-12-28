@@ -134,8 +134,8 @@ Apply changes:
 		// environment may hold the model the worker started with.
 		if !flagNameSet(fs, "model") {
 			runtimeConfig.Model = ""
-		} else if err := cli.ValidatePiModel(runtimeConfig.Model); err != nil {
-			exitUsage("%v", err)
+		} else if _, _, err := sessionapi.ParseModel(runtimeConfig.Model); err != nil {
+			exitUsage("Invalid --model %q. Use PROVIDER/MODEL_ID (up to %d bytes) or omit --model to inherit the parent's model.", runtimeConfig.Model, sessionapi.MaxModelBytes)
 		}
 		if !flagNameSet(fs, "thinking") {
 			runtimeConfig.Thinking = ""

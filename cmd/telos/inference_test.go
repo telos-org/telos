@@ -348,7 +348,8 @@ func TestNestedRunInheritsParentInferenceUnlessFlagged(t *testing.T) {
 			t.Fatalf("%v sent model=%q thinking=%q", tt.args, req.Model, req.Thinking)
 		}
 	}
-	if _, stderr, err := inferenceCLIProcess(t, "run", path, "--model", "bare"); err == nil || !strings.Contains(stderr, "PROVIDER/MODEL_ID") || len(requests) != 0 {
+	_, stderr, err := inferenceCLIProcess(t, "run", path, "--model", "bare")
+	if err == nil || !strings.Contains(stderr, "PROVIDER/MODEL_ID") || !strings.Contains(stderr, "inherit") || len(requests) != 0 {
 		t.Fatalf("malformed nested model: %v, %s, %d requests", err, stderr, len(requests))
 	}
 }
