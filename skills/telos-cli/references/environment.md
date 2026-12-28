@@ -93,7 +93,7 @@ A few additional details on this feature:
 - One credential can serve multiple declared hosts.
 - Only owners and admins of a workspace can create, edit, or delete credentials.
 
-## Access Model
+## Access model
 
 Telos uses a visitor's identity to determine their level of access to a Goal's service.
 
@@ -101,7 +101,7 @@ Telos uses a visitor's identity to determine their level of access to a Goal's s
 
 There are two ways to establish your identity.
 
-In a browser, sign in with Telos. Visitors who need to sign in are sent to sign in, then returned to the page they asked for.
+In a browser, sign in with Telos. If a service requires authentication, Telos redirects you to the sign-in page first.
 
 From a program (e.g. a script or `curl`), send an access token in the `Telos-Token` header:
 
