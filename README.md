@@ -42,7 +42,7 @@ The goal specification (`SPEC.md`) is the entry point to a `telos` program:
 ```markdown
 ---
 name: reading-list
-description: Shared reading list with a public API
+description: Shared reading list with an API
 version: 0.1.0
 ---
 
