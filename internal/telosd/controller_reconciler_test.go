@@ -84,7 +84,7 @@ func TestSpecUpdateStoresInferenceConnectionWithoutEchoingKey(t *testing.T) {
 	store := newControllerReconciler(base, &recordingSubstrate{}, nil, cloudControllerDefaults())
 	markdown := "---\nversion: 0.1.0\nname: parent\nplatform: cloud\n---\n# Parent\n"
 	key := "telos-proxy-" + strings.Repeat("a", 43)
-	connection := sessionapi.InferenceConnection{ID: "profile", Provider: "provider", BaseURL: "https://models.example/v1", APIKey: key, AuthHeader: true}
+	connection := sessionapi.InferenceConnection{Provider: "provider", BaseURL: "https://models.example/v1", APIKey: key, AuthHeader: true}
 	definition := `{"id":"model","name":"Model","api":"openai-responses","reasoning":true,"input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"contextWindow":128000,"maxTokens":8192}`
 	update := func(generation int, connection sessionapi.InferenceConnection, definition string) (*sessionapi.SessionSpecUpdateResponse, error) {
 		return store.UpdateSpec("parent", sessionapi.SessionSpecUpdateRequest{SpecMarkdown: markdown, Inference: &sessionapi.InferenceSettings{
@@ -99,7 +99,7 @@ func TestSpecUpdateStoresInferenceConnectionWithoutEchoingKey(t *testing.T) {
 		t.Fatalf("response echoed the connection key: %s", data)
 	}
 	next := connection
-	next.ID, next.APIKey = "next", "telos-proxy-"+strings.Repeat("b", 43)
+	next.APIKey = "telos-proxy-" + strings.Repeat("b", 43)
 	if _, err := update(2, next, definition); err != nil {
 		t.Fatal(err)
 	}

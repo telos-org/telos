@@ -107,7 +107,7 @@ func TestChildTurnFollowsRootConnectionSwitch(t *testing.T) {
 	rootPath := writeInferenceManifest(t, filepath.Join(sessions, "root"))
 	parent := "root"
 	childPath := filepath.Join(sessions, "child", "session.json")
-	old := &sessionapi.InferenceConnection{ID: "old", Provider: "turn-a", BaseURL: "https://old.example", APIKey: "telos-proxy-old"}
+	old := &sessionapi.InferenceConnection{Provider: "turn-a", BaseURL: "https://old.example", APIKey: "telos-proxy-old"}
 	if err := sessionapi.WriteManifest(childPath, &sessionapi.Manifest{
 		SessionID: "child", SessionKind: sessionapi.KindTask, ParentSessionID: &parent,
 		Config:              sessionapi.SessionConfig{Model: "turn-a/probe-a", Thinking: "medium"},
@@ -118,7 +118,7 @@ func TestChildTurnFollowsRootConnectionSwitch(t *testing.T) {
 	if _, err := sessionapi.MutateManifest(rootPath, func(m *sessionapi.Manifest) error {
 		m.Config.Model, m.Config.Thinking, m.Config.InferenceGeneration = "turn-b/probe-b", "high", 1
 		m.InferenceModelDefinition = json.RawMessage(`{"id":"probe-b"}`)
-		m.InferenceConnection = &sessionapi.InferenceConnection{ID: "new", Provider: "turn-b", BaseURL: "https://new.example", APIKey: "telos-proxy-new"}
+		m.InferenceConnection = &sessionapi.InferenceConnection{Provider: "turn-b", BaseURL: "https://new.example", APIKey: "telos-proxy-new"}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -127,7 +127,7 @@ func TestChildTurnFollowsRootConnectionSwitch(t *testing.T) {
 		t.Fatalf("child did not switch with the root:\n%s", argv)
 	}
 	m, err := sessionapi.ReadManifest(childPath)
-	if err != nil || m.InferenceConnection == nil || m.InferenceConnection.ID != "new" || m.InferenceConnection.APIKey != "telos-proxy-new" {
+	if err != nil || m.InferenceConnection == nil || m.InferenceConnection.BaseURL != "https://new.example" || m.InferenceConnection.APIKey != "telos-proxy-new" {
 		t.Fatalf("child connection = %+v %v", m.InferenceConnection, err)
 	}
 }

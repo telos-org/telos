@@ -130,7 +130,6 @@ type InferenceSettings struct {
 // InferenceConnection gives Pi a provider endpoint and a credential placeholder.
 // The deployment handles routing and substitutes the upstream credential.
 type InferenceConnection struct {
-	ID         string `json:"id"`
 	Provider   string `json:"provider"`
 	BaseURL    string `json:"base_url"`
 	APIKey     string `json:"api_key,omitempty"`
@@ -185,14 +184,14 @@ func (s *InferenceSettings) Validate() error {
 const openAIAuthClaim = "https://api.openai.com/auth"
 
 var (
-	inferenceIdentifier      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
+	inferenceProvider        = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
 	inferenceProxyValue      = regexp.MustCompile(`^telos-proxy-[A-Za-z0-9_-]{43}$`)
 	inferenceCodexProxyValue = regexp.MustCompile(`^telos-proxy\.([A-Za-z0-9_-]{1,1000})\.[A-Za-z0-9_-]{43}$`)
 )
 
 func (c *InferenceConnection) Validate(provider string) error {
-	if !inferenceIdentifier.MatchString(c.ID) || !inferenceIdentifier.MatchString(c.Provider) || c.Provider != provider {
-		return fmt.Errorf("inference connection id and provider must match the model: %w", ErrInvalidSession)
+	if !inferenceProvider.MatchString(c.Provider) || c.Provider != provider {
+		return fmt.Errorf("inference connection provider must match the model: %w", ErrInvalidSession)
 	}
 	u, err := url.Parse(c.BaseURL)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || len(c.BaseURL) > 2048 || strings.ContainsAny(c.BaseURL, " \t\r\n\\$") {

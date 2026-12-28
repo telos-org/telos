@@ -60,7 +60,7 @@ func TestLegacyPiFailsTurnWithInferenceConnection(t *testing.T) {
 	p.Env = map[string]string{"HOME": home, "PI_CODING_AGENT_DIR": home, "PI_TELEMETRY": "0"}
 	e := NewPiExecutor(p, "openai/probe", "off", 15)
 	e.ModelDefinition = json.RawMessage(`{"id":"probe","name":"Probe","api":"openai-responses","reasoning":false,"input":["text"],"contextWindow":128000,"maxTokens":4096,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0}}`)
-	e.Connection = &sessionapi.InferenceConnection{ID: "profile", Provider: "openai", BaseURL: "https://models.test/v1", APIKey: "telos-proxy-" + strings.Repeat("a", 43)}
+	e.Connection = &sessionapi.InferenceConnection{Provider: "openai", BaseURL: "https://models.test/v1", APIKey: "telos-proxy-" + strings.Repeat("a", 43)}
 	result := e.ExecuteTurn("Report success.", "prover", nil)
 	if !strings.Contains(result.Error, "inference connections require the compiled Pi 1.0.4") {
 		t.Fatalf("legacy Pi did not fail the turn clearly: %+v", result)
@@ -79,7 +79,6 @@ func testPiConnectionTransport(t *testing.T, binary, api string) {
 	case "openai-codex-responses":
 		provider, path = "openai-codex", "/v1/codex/responses"
 	}
-	root := t.TempDir()
 	var toolRequests atomic.Int32
 	tools := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/check" || r.Header.Get("Authorization") != "" || r.Header.Get("x-api-key") != "" || r.Header.Get("x-bf-vk") != "" {
@@ -90,16 +89,15 @@ func testPiConnectionTransport(t *testing.T, binary, api string) {
 	}))
 	defer tools.Close()
 	type invocation struct {
-		command   *exec.Cmd
-		output    bytes.Buffer
-		calls     atomic.Int32
-		key       string
-		profileID string
-		modelID   string
+		command *exec.Cmd
+		output  bytes.Buffer
+		calls   atomic.Int32
+		key     string
+		modelID string
 	}
 	runs := make([]*invocation, 0, 2)
 	for i := 0; i < 2; i++ {
-		run := &invocation{key: "telos-proxy-" + strings.Repeat(string(rune('a'+i)), 43), profileID: fmt.Sprintf("profile-%d", i), modelID: "probe"}
+		run := &invocation{key: "telos-proxy-" + strings.Repeat(string(rune('a'+i)), 43), modelID: "probe"}
 		if api == "openai-codex-responses" {
 			claims := base64.RawURLEncoding.EncodeToString([]byte(`{"https://api.openai.com/auth":{"chatgpt_account_id":"telos-proxy"}}`))
 			run.key = "telos-proxy." + claims + "." + strings.Repeat(string(rune('a'+i)), 43)
@@ -192,10 +190,7 @@ func testPiConnectionTransport(t *testing.T, binary, api string) {
 			}
 		}))
 		defer models.Close()
-		dir := filepath.Join(root, run.profileID)
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			t.Fatal(err)
-		}
+		dir := t.TempDir()
 		write := func(name string, data []byte) string {
 			t.Helper()
 			path := filepath.Join(dir, name)
@@ -238,7 +233,7 @@ func testPiConnectionTransport(t *testing.T, binary, api string) {
 		}}})
 		write("models.json", modelsData)
 		config := piStartupConfig{Model: provider + "/" + run.modelID, Definition: definition,
-			Connection: &sessionapi.InferenceConnection{ID: run.profileID, Provider: provider, BaseURL: models.URL + basePath, APIKey: run.key, AuthHeader: i == 1 && api != "anthropic-messages"}}
+			Connection: &sessionapi.InferenceConnection{Provider: provider, BaseURL: models.URL + basePath, APIKey: run.key, AuthHeader: i == 1 && api != "anthropic-messages"}}
 		data, _ := json.Marshal(config)
 		configPath := write("startup.json", data)
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
