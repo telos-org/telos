@@ -251,6 +251,9 @@ func (d controllerDefaults) apply(kind sessionapi.SessionKind, req *sessionapi.S
 	if strings.TrimSpace(req.Model) == "" {
 		req.Model = d.Model
 	}
+	if req.Model == "" {
+		return fmt.Errorf("supply a model or set TELOS_CLOUD_DEFAULT_MODEL: %w", sessionapi.ErrInvalidSession)
+	}
 	if kind != sessionapi.KindController {
 		return nil
 	}

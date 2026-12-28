@@ -19,7 +19,6 @@ type cloudBootstrapSession struct {
 }
 
 const (
-	fallbackCloudSessionModel   = "sail-research/zai-org/GLM-5.2-FP8"
 	defaultCloudSessionThinking = "medium"
 	cloudAgentTimeoutEnvVar     = "TELOS_AGENT_TIMEOUT_SEC"
 )
@@ -140,13 +139,6 @@ func (r sessionBootstrapReconciler) packagePathForDigest(digest string) (string,
 	return packagePath, nil
 }
 
-func cloudSessionModel() string {
-	if model := strings.TrimSpace(os.Getenv("TELOS_CLOUD_DEFAULT_MODEL")); model != "" {
-		return model
-	}
-	return fallbackCloudSessionModel
-}
-
 func cloudSessionThinking() string {
 	if thinking := strings.TrimSpace(os.Getenv("TELOS_CLOUD_DEFAULT_THINKING")); thinking != "" {
 		return thinking
@@ -160,7 +152,7 @@ func cloudAgentTimeoutSec() *int {
 
 func cloudControllerDefaults() controllerDefaults {
 	return controllerDefaults{
-		Model:           cloudSessionModel(),
+		Model:           strings.TrimSpace(os.Getenv("TELOS_CLOUD_DEFAULT_MODEL")),
 		Thinking:        cloudSessionThinking(),
 		AgentTimeoutSec: cloudAgentTimeoutSec(),
 	}

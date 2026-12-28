@@ -155,14 +155,6 @@ func TestSessionBootstrapMatchesCloudSessionNameBeforeSpecName(t *testing.T) {
 	}
 }
 
-func TestCloudSessionModelUsesEnvOverride(t *testing.T) {
-	t.Setenv("TELOS_CLOUD_DEFAULT_MODEL", "sail-research/custom")
-
-	if got := cloudSessionModel(); got != "sail-research/custom" {
-		t.Fatalf("cloudSessionModel = %q", got)
-	}
-}
-
 func TestCloudSessionThinkingUsesEnvOverride(t *testing.T) {
 	t.Setenv("TELOS_CLOUD_DEFAULT_THINKING", "low")
 
