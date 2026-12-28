@@ -428,7 +428,7 @@ class InstallReleaseTest(unittest.TestCase):
             self.assertEqual(entry["telos"], f"telos-{suffix}")
             self.assertEqual(entry["telosd"], f"telosd-{suffix}")
         checksums = (release / "SHA256SUMS").read_text()
-        for artifact in artifacts + ["telos-cli-skill.tar.gz"]:
+        for artifact in artifacts + ["telos-cli-skill.tar.gz", "install.sh"]:
             digest = hashlib.sha256((release / artifact).read_bytes()).hexdigest()
             self.assertIn(f"{digest}  {artifact}\n", checksums)
         self.assertNotIn("@TELOS_", (release / "install.sh").read_text())

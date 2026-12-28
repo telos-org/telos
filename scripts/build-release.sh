@@ -91,11 +91,11 @@ sign_darwin_artifacts
 
 (
   cd "${dist}"
-  shasum -a 256 telos-* telosd-* > SHA256SUMS
   sed -e "s/@TELOS_VERSION@/${version}/g" \
     -e "s/@TELOS_SKILL_VERSION@/${skill_version}/g" \
     "${repo_root}/scripts/install-release.sh" > install.sh
   chmod 0755 install.sh
+  shasum -a 256 telos-* telosd-* install.sh > SHA256SUMS
   cat > manifest.json <<EOF
 {
   "version": "${version}",
