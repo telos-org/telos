@@ -47,6 +47,14 @@ func Run(ctx context.Context, cfg Config, runtime sessionapi.RuntimeIdentity) er
 	mux := http.NewServeMux()
 	authorizer := sessionapi.NewBearerAuthorizer(baseStore, cfg.Auth.Token)
 	sessionapi.RegisterRoutes(mux, reconciler, authorizer, runtime)
+	rootID := os.Getenv("TELOS_SESSION_ID")
+	mux.HandleFunc("GET /api/readyz", func(w http.ResponseWriter, _ *http.Request) {
+		if rootID != "" && !baseStore.WorkerReady(rootID) {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 	srv := &http.Server{
 		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,

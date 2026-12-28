@@ -391,6 +391,10 @@ func WriteManifest(path string, m *Manifest) error {
 	}
 	data = append(data, '\n')
 
+	// A paused session can be captured or restarted at any subsequent rename.
+	if m.Paused {
+		return writeFileAtomic(path, data, 0o600)
+	}
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, data, 0o600); err != nil {
 		return err

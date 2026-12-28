@@ -73,6 +73,7 @@ type Store interface {
 	Get(id string) (*Session, error)
 	Stop(id string) (*Session, error)
 	Pause(id string, paused bool, note Note) (*Session, error)
+	ConfirmPause(ctx context.Context, id, digest string) (*DurablePause, error)
 	Resume(id string, note Note) (*Session, error)
 	Exec(ctx context.Context, id string, req ExecRequest) (*ExecResponse, error)
 	Transcript(id string) (string, error)

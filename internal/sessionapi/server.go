@@ -44,6 +44,7 @@ func RegisterRoutes(mux *http.ServeMux, store Store, authorizer Authorizer, runt
 	mux.HandleFunc("PUT /api/sessions/{name}/spec", h.updateSpec)
 	mux.HandleFunc("POST /api/sessions/{id}/stop", h.stopSession)
 	mux.HandleFunc("PUT /api/sessions/{id}/pause", h.pauseSession)
+	mux.HandleFunc("POST /api/sessions/{id}/checkpoint", h.confirmPause)
 	mux.HandleFunc("POST /api/sessions/{id}/resume", h.resumeSession)
 	mux.HandleFunc("POST /api/sessions/{id}/exec", h.execCommand)
 	mux.HandleFunc("GET /api/sessions/{id}/transcript", h.getTranscript)
@@ -271,6 +272,21 @@ func (h *handler) pauseSession(w http.ResponseWriter, r *http.Request) {
 	}
 	session, err := h.store.Pause(id, *req.Paused, req.Note)
 	writeResult(w, session, err)
+}
+
+func (h *handler) confirmPause(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, ok := h.authorize(w, r, AccessRequest{Action: ActionPauseSession, SessionID: id}); !ok {
+		return
+	}
+	var req struct {
+		PackageDigest string `json:"package_digest"`
+	}
+	if !decodeBody(w, r, &req, false) {
+		return
+	}
+	proof, err := h.store.ConfirmPause(r.Context(), id, req.PackageDigest)
+	writeResult(w, proof, err)
 }
 
 // resumeSession clears a block and closes a person's pause window. Turning
