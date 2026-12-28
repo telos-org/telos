@@ -20,10 +20,7 @@ import (
 	"github.com/telos-org/telos/internal/spec"
 )
 
-const (
-	DefaultLocalModel    = "openai-codex/gpt-5.5"
-	DefaultLocalThinking = "high"
-)
+const DefaultLocalThinking = "high"
 
 // LocalRunConfig holds configuration for local PVG runs.
 type LocalRunConfig struct {
@@ -298,25 +295,25 @@ func numericMapValue(values map[string]any, key string) int {
 }
 
 func createPiExecutor(workspace string, cfg LocalRunConfig) (*executor.PiExecutor, error) {
+	if err := ValidatePiModel(cfg.Model); err != nil {
+		return nil, err
+	}
 	if _, err := exec.LookPath("pi"); err != nil {
 		return nil, fmt.Errorf("Local runs use the pi coding agent, but `pi` is not on your PATH. Install it with `npm install -g @earendil-works/pi-coding-agent`, then run `pi` and use `/login` to configure model credentials.")
 	}
 	p := platform.NewLocalPlatform(workspace)
-	model := cfg.Model
-	if model == "" {
-		model = DefaultLocalModel
-	}
-	if err := validatePiModel(model); err != nil {
-		return nil, err
-	}
 	thinking := cfg.Thinking
 	if thinking == "" {
 		thinking = DefaultLocalThinking
 	}
-	return executor.NewPiExecutor(p, model, thinking, cfg.AgentTimeoutSec), nil
+	return executor.NewPiExecutor(p, cfg.Model, thinking, cfg.AgentTimeoutSec), nil
 }
 
-func validatePiModel(model string) error {
+// ValidatePiModel checks the model selected for a local run or a saved session.
+func ValidatePiModel(model string) error {
+	if strings.TrimSpace(model) == "" {
+		return fmt.Errorf("A model is required. Set --model PROVIDER/MODEL_ID or TELOS_MODEL.")
+	}
 	providerName, modelID, ok := strings.Cut(model, "/")
 	if !ok || providerName == "" || modelID == "" {
 		return fmt.Errorf("Model %q isn't in PROVIDER/MODEL_ID form. Choose one with `telos run SPEC.md --model PROVIDER/MODEL_ID`, or set TELOS_MODEL=PROVIDER/MODEL_ID.", model)
@@ -349,10 +346,6 @@ func specDataSHA256(data []byte) string {
 }
 
 func writeLocalManifest(sessionDir string, compiled *spec.CompiledEnvironment, sourceSpecPath string, sessionSpecPath string, state *game.PVGState, cfg LocalRunConfig, workspace *sessionapi.Workspace, currentRevision *string, currentSpecVersion *int, specVersions []map[string]any) error {
-	model := cfg.Model
-	if model == "" {
-		model = DefaultLocalModel
-	}
 	thinking := cfg.Thinking
 	if thinking == "" {
 		thinking = DefaultLocalThinking
@@ -370,7 +363,7 @@ func writeLocalManifest(sessionDir string, compiled *spec.CompiledEnvironment, s
 		CurrentSpecVersion: currentSpecVersion,
 		SpecVersions:       specVersions,
 		Config: sessionapi.SessionConfig{
-			Model:           model,
+			Model:           cfg.Model,
 			Until:           cfg.Until,
 			UntilSeconds:    cfg.UntilSeconds,
 			MaxCostUSD:      cfg.MaxCostUSD,

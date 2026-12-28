@@ -196,9 +196,13 @@ func resolveLocalRunConfigFromFlags(
 	if level == "" {
 		level = cli.DefaultLocalThinking
 	}
+	model = modelOption(fs, model)
+	if err := cli.ValidatePiModel(model); err != nil {
+		return cli.LocalRunConfig{}, err
+	}
 	return cli.LocalRunConfig{
 		Workspace:  stringOption(fs, "workspace", workspace, "TELOS_WORKSPACE"),
-		Model:      modelOption(fs, model),
+		Model:      model,
 		Thinking:   level,
 		MaxCostUSD: &cost,
 	}, nil

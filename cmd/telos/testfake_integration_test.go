@@ -40,7 +40,7 @@ func TestCLIWithTestFakeExecutor(t *testing.T) {
 	env := []string{
 		"TELOSD_PATH=" + telosdBin,
 	}
-	runOut := runProcess(t, workspace, env, telosBin, "run", "SPEC.md", "--json", "--max-cost-usd", "1")
+	runOut := runProcess(t, workspace, env, telosBin, "run", "SPEC.md", "--model", "test/model", "--json", "--max-cost-usd", "1")
 	var runResp struct {
 		SessionID  string `json:"goal_id"`
 		SessionDir string `json:"goal_dir"`
