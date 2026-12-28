@@ -40,6 +40,8 @@ var specDirNameRE = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
 // TODO(jamesdoh0109): Remove once no Cloud Goal has a goal_ or sess_ ID.
 var cloudSessionIDRE = regexp.MustCompile(`^(?:g|goal|sess)_[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
 
+func ValidControllerID(id string) bool { return cloudSessionIDRE.MatchString(id) }
+
 func PackagePathForDigest(root string, digest string) (string, error) {
 	digest = strings.TrimSpace(digest)
 	hex, ok := strings.CutPrefix(digest, "sha256:")
@@ -318,7 +320,7 @@ func (fs *FileStore) createSessionDir(req SessionCreateRequest, sessionKind Sess
 }
 
 func (fs *FileStore) createSessionDirWithID(id string, validateCloudID bool) (string, string, error) {
-	if validateCloudID && !cloudSessionIDRE.MatchString(id) {
+	if validateCloudID && !ValidControllerID(id) {
 		return "", "", fmt.Errorf("invalid session id %q: %w", id, ErrInvalidSession)
 	}
 	dir := fs.sessionDir(id)

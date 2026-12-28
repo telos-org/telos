@@ -25,7 +25,7 @@ func (fs *FileStore) workerReady(id string, m *Manifest) bool {
 }
 
 func (fs *FileStore) WorkerReady(id string) bool {
-	if !cloudSessionIDRE.MatchString(id) {
+	if !ValidControllerID(id) {
 		return false
 	}
 	m, err := ReadManifest(fs.manifestPath(id))
@@ -35,7 +35,7 @@ func (fs *FileStore) WorkerReady(id string) bool {
 // ConfirmPause fences resume and spec replacement while flushing the filesystem
 // shared by the session and its workspace. A person's pause still permits exec.
 func (fs *FileStore) ConfirmPause(ctx context.Context, id, digest string) (*DurablePause, error) {
-	if !cloudSessionIDRE.MatchString(id) || digest == "" {
+	if !ValidControllerID(id) || digest == "" {
 		return nil, ErrInvalidRequest
 	}
 	fs.mu.Lock()

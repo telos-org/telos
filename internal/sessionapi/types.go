@@ -151,11 +151,19 @@ func ParseModel(model string) (string, string, error) {
 }
 
 func (s *InferenceSettings) Validate() error {
-	if string(s.ModelDefinition) == "null" {
-		s.ModelDefinition = nil
-	}
 	if s.Generation <= 0 {
 		return fmt.Errorf("inference generation must be positive: %w", ErrInvalidSession)
+	}
+	return s.ValidateInitial()
+}
+
+// ValidateInitial permits the creation generation before the first settings update.
+func (s *InferenceSettings) ValidateInitial() error {
+	if s.Generation < 0 {
+		return fmt.Errorf("negative inference generation: %w", ErrInvalidSession)
+	}
+	if string(s.ModelDefinition) == "null" {
+		s.ModelDefinition = nil
 	}
 	provider, modelID, err := ParseModel(s.Model)
 	if err != nil {

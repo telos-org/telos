@@ -3,6 +3,7 @@ package telosd
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -111,5 +112,56 @@ legacy_worker:
 	}
 	if cfg.Auth.Token != "test-token" {
 		t.Fatalf("auth token: got %q", cfg.Auth.Token)
+	}
+}
+
+func TestBootstrapUsesTheInferenceContractAndASeparateToken(t *testing.T) {
+	directory := t.TempDir()
+	path := filepath.Join(directory, "config")
+	token := filepath.Join(directory, "token")
+	if err := os.WriteFile(token, []byte("operator"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	raw := `kind: telosd.config.v1
+auth:
+  token_file: ` + token + `
+bootstrap:
+  id: g_example
+  name: example
+  package_root: /packages
+  package_digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  bundle_base_url: https://packages.example/api/packages
+  skills: ["review@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb*"]
+  inference:
+    model: example/test
+    thinking: medium
+    model_definition: {"id":"test","input":["text","image"]}
+`
+	load := func(s string) (Config, error) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(s), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return LoadConfig(path)
+	}
+	cfg, err := load(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Auth.Token != "operator" || cfg.Bootstrap.Inference.Model != "example/test" || !strings.Contains(string(cfg.Bootstrap.Inference.ModelDefinition), `"image"`) {
+		t.Fatal("incomplete bootstrap")
+	}
+	for before, after := range map[string]string{
+		"g_example":                "../other",
+		"https://packages.example": "https://user:secret@packages.example",
+		"review@":                  "Bad name@",
+		"example/test":             "badmodel",
+		"token_file:":              "token:",
+		"id: g_example":            "sid: g_example",
+		`"id":"test"`:              `"id":"different"`,
+	} {
+		if _, err := load(strings.Replace(raw, before, after, 1)); err == nil {
+			t.Errorf("accepted invalid %s", before)
+		}
 	}
 }
