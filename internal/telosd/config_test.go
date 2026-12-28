@@ -164,4 +164,11 @@ bootstrap:
 			t.Errorf("accepted invalid %s", before)
 		}
 	}
+	t.Setenv("TELOS_API_TOKEN", "unrelated")
+	if err := os.WriteFile(token, []byte("  "), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := load(raw); err == nil {
+		t.Fatal("used ambient credentials for an empty bootstrap token")
+	}
 }

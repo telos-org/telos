@@ -151,7 +151,7 @@ func NormalizeConfig(cfg Config) (Config, error) {
 		}
 		cfg.Auth.Token = token
 	}
-	if cfg.Auth.Token == "" {
+	if cfg.Auth.Token == "" && cfg.Bootstrap == nil {
 		cfg.Auth.Token = os.Getenv("TELOS_API_TOKEN")
 	}
 	if cfg.Auth.Token == "" {
