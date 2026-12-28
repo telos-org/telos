@@ -84,7 +84,7 @@ func TestSpecUpdateStoresInferenceConnectionWithoutEchoingKey(t *testing.T) {
 	store := newControllerReconciler(base, &recordingSubstrate{}, nil, cloudControllerDefaults())
 	markdown := "---\nversion: 0.1.0\nname: parent\nplatform: cloud\n---\n# Parent\n"
 	key := "telos-proxy-" + strings.Repeat("a", 43)
-	connection := sessionapi.InferenceConnection{ID: "profile", Provider: "provider", BaseURL: "https://models.example/v1", ProxyURL: "http://172.31.255.1:18080", APIKey: key, AuthHeader: true}
+	connection := sessionapi.InferenceConnection{ID: "profile", Provider: "provider", BaseURL: "https://models.example/v1", APIKey: key, AuthHeader: true}
 	definition := `{"id":"model","name":"Model","api":"openai-responses","reasoning":true,"input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"contextWindow":128000,"maxTokens":8192}`
 	update := func(generation int, connection sessionapi.InferenceConnection, definition string) (*sessionapi.SessionSpecUpdateResponse, error) {
 		return store.UpdateSpec("parent", sessionapi.SessionSpecUpdateRequest{SpecMarkdown: markdown, Inference: &sessionapi.InferenceSettings{
@@ -133,7 +133,6 @@ func TestSpecUpdateStoresInferenceConnectionWithoutEchoingKey(t *testing.T) {
 	}
 	for name, invalid := range map[string]func(*sessionapi.InferenceConnection){
 		"http base":         func(c *sessionapi.InferenceConnection) { c.BaseURL = "http://models.example/v1" },
-		"other proxy":       func(c *sessionapi.InferenceConnection) { c.ProxyURL = "http://127.0.0.1:18080" },
 		"real key":          func(c *sessionapi.InferenceConnection) { c.APIKey = "sk-real-secret" },
 		"other provider":    func(c *sessionapi.InferenceConnection) { c.Provider = "other" },
 		"forged codex auth": func(c *sessionapi.InferenceConnection) { c.APIKey = "telos-proxy.e30." + strings.Repeat("c", 43) },

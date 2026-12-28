@@ -26,22 +26,14 @@ func TestSessionCreateRequestOmitsInternalSessionKind(t *testing.T) {
 	}
 }
 
-func TestInferenceConnectionAllowsTransparentOrManagedProxyOnly(t *testing.T) {
+func TestInferenceConnectionRequiresHTTPS(t *testing.T) {
 	c := sessionapi.InferenceConnection{
 		ID: "profile", Provider: "provider", BaseURL: "https://models.test/v1",
 		APIKey: "telos-proxy-" + strings.Repeat("x", 43),
 	}
-	for _, endpoint := range []string{"", "http://172.31.255.1:18080"} {
-		c.ProxyURL = endpoint
-		if err := c.Validate(c.Provider); err != nil {
-			t.Fatal(err)
-		}
+	if err := c.Validate(c.Provider); err != nil {
+		t.Fatal(err)
 	}
-	c.ProxyURL = "http://other.test:18080"
-	if c.Validate(c.Provider) == nil {
-		t.Fatal("accepted an arbitrary inference proxy")
-	}
-	c.ProxyURL = ""
 	c.BaseURL = "http://models.test"
 	if c.Validate(c.Provider) == nil {
 		t.Fatal("accepted plaintext inference")
@@ -58,7 +50,7 @@ func TestInferenceConnectionAcceptsClaudePlaceholdersOnlyForAnthropic(t *testing
 		{"anthropic", "sk-ant-oat01-" + strings.Repeat("a", 43), false},
 		{"xai", "sk-ant-oat01-" + placeholder, false},
 	} {
-		connection := sessionapi.InferenceConnection{ID: "profile", Provider: tc.provider, BaseURL: "https://gateway.example/v1", ProxyURL: "http://172.31.255.1:18080", APIKey: tc.key}
+		connection := sessionapi.InferenceConnection{ID: "profile", Provider: tc.provider, BaseURL: "https://gateway.example/v1", APIKey: tc.key}
 		if err := connection.Validate(tc.provider); (err == nil) != tc.valid {
 			t.Fatalf("Validate(%s, %q) = %v, want valid=%v", tc.provider, tc.key, err, tc.valid)
 		}

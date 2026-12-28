@@ -34,7 +34,7 @@ func TestExecuteTurnRegistersInferenceForThisPiProcess(t *testing.T) {
 	p.Env = map[string]string{"HOME": home}
 	e := NewPiExecutor(p, "provider/model", "high", 5)
 	e.ModelDefinition = json.RawMessage(`{"id":"model","contextWindow":256000}`)
-	e.Connection = &sessionapi.InferenceConnection{ID: "profile", Provider: "provider", BaseURL: "https://models.test/v1", ProxyURL: "http://172.31.255.1:18080", APIKey: "telos-proxy-" + strings.Repeat("a", 43)}
+	e.Connection = &sessionapi.InferenceConnection{ID: "profile", Provider: "provider", BaseURL: "https://models.test/v1", APIKey: "telos-proxy-" + strings.Repeat("a", 43)}
 
 	if result := e.ExecuteTurn("do it", "prover", nil); result.Status != game.StatusConcede {
 		t.Fatalf("turn: %+v", result)

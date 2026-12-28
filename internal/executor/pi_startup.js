@@ -36,10 +36,9 @@ async function connectionConfig(provider, definition, connection) {
   const adapter = getApiProvider(definition.api);
   if (!adapter) throw new Error("unsupported inference API: " + definition.api);
   const nativeFetch = globalThis.fetch.bind(globalThis);
-  const proxy = connection.proxy_url;
-  // Bun falls back to the process proxy even if fetch receives an empty proxy.
+  // Bun and the Codex WebSocket client can pick up process proxy settings.
   const proxyEnv = /^(?:(?:https?|all)_proxy|openclaw_proxy_url)$/i;
-  if (!proxy && Object.entries(process.env).some(([key, value]) => value && proxyEnv.test(key))) {
+  if (Object.entries(process.env).some(([key, value]) => value && proxyEnv.test(key))) {
     throw new Error("transparent inference requires a proxy-free environment");
   }
   const headers = {
@@ -71,15 +70,7 @@ async function connectionConfig(provider, definition, connection) {
       // Pi composes models.json and stored-auth headers after registration.
       // Only this connection's headers may reach its native adapter.
       headers,
-      fetch: proxy ? (input, init) => nativeFetch(input, { ...init, proxy }) : nativeFetch,
-      // Codex WebSocket requests read provider-scoped proxy variables.
-      // Tool subprocesses retain the ordinary process environment.
-      env: proxy ? {
-        ...options?.env,
-        HTTP_PROXY: proxy, HTTPS_PROXY: proxy, ALL_PROXY: proxy,
-        http_proxy: proxy, https_proxy: proxy, all_proxy: proxy,
-        OPENCLAW_PROXY_URL: proxy, NO_PROXY: "", no_proxy: "",
-      } : options?.env,
+      fetch: nativeFetch,
     }),
   };
 }

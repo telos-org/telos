@@ -127,15 +127,12 @@ type InferenceSettings struct {
 	Connection      *InferenceConnection `json:"connection,omitempty"`
 }
 
-// InferenceConnection routes one provider through the deployment credential
-// proxy. Omit ProxyURL when the deployment routes HTTPS traffic transparently.
-// Each Pi process registers its own APIKey placeholder. The upstream credential
-// stays with the proxy.
+// InferenceConnection gives Pi a provider endpoint and a credential placeholder.
+// The deployment handles routing and substitutes the upstream credential.
 type InferenceConnection struct {
 	ID         string `json:"id"`
 	Provider   string `json:"provider"`
 	BaseURL    string `json:"base_url"`
-	ProxyURL   string `json:"proxy_url,omitempty"`
 	APIKey     string `json:"api_key,omitempty"`
 	AuthHeader bool   `json:"auth_header,omitempty"`
 }
@@ -185,10 +182,7 @@ func (s *InferenceSettings) Validate() error {
 	return s.Connection.Validate(provider)
 }
 
-const (
-	inferenceCredentialProxy = "http://172.31.255.1:18080"
-	openAIAuthClaim          = "https://api.openai.com/auth"
-)
+const openAIAuthClaim = "https://api.openai.com/auth"
 
 var (
 	inferenceIdentifier      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
@@ -203,9 +197,6 @@ func (c *InferenceConnection) Validate(provider string) error {
 	u, err := url.Parse(c.BaseURL)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || len(c.BaseURL) > 2048 || strings.ContainsAny(c.BaseURL, " \t\r\n\\$") {
 		return fmt.Errorf("inference connection base_url must be an HTTPS endpoint: %w", ErrInvalidSession)
-	}
-	if c.ProxyURL != "" && c.ProxyURL != inferenceCredentialProxy {
-		return fmt.Errorf("inference connection proxy_url must name the deployment credential proxy: %w", ErrInvalidSession)
 	}
 	key := c.APIKey
 	if provider == "anthropic" {
