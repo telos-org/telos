@@ -128,13 +128,14 @@ type InferenceSettings struct {
 }
 
 // InferenceConnection routes one provider through the deployment credential
-// proxy. APIKey is a proxy placeholder, never the upstream credential, and is
-// registered inside each Pi process rather than in shared Pi configuration.
+// proxy. Omit ProxyURL when the deployment routes HTTPS traffic transparently.
+// Each Pi process registers its own APIKey placeholder. The upstream credential
+// stays with the proxy.
 type InferenceConnection struct {
 	ID         string `json:"id"`
 	Provider   string `json:"provider"`
 	BaseURL    string `json:"base_url"`
-	ProxyURL   string `json:"proxy_url"`
+	ProxyURL   string `json:"proxy_url,omitempty"`
 	APIKey     string `json:"api_key,omitempty"`
 	AuthHeader bool   `json:"auth_header,omitempty"`
 }
@@ -203,7 +204,7 @@ func (c *InferenceConnection) Validate(provider string) error {
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || len(c.BaseURL) > 2048 || strings.ContainsAny(c.BaseURL, " \t\r\n\\$") {
 		return fmt.Errorf("inference connection base_url must be an HTTPS endpoint: %w", ErrInvalidSession)
 	}
-	if c.ProxyURL != inferenceCredentialProxy {
+	if c.ProxyURL != "" && c.ProxyURL != inferenceCredentialProxy {
 		return fmt.Errorf("inference connection proxy_url must name the deployment credential proxy: %w", ErrInvalidSession)
 	}
 	key := c.APIKey
