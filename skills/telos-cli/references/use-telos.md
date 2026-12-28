@@ -72,7 +72,7 @@ Start by writing a preliminary `SPEC.md` for your service:
 ```markdown
 ---
 name: reading-list
-description: Shared reading list with a public API
+description: Shared reading list with an API
 version: 0.1.0
 ---
 
@@ -80,17 +80,26 @@ version: 0.1.0
 
 ## Goal
 
-Run a public service for a shared reading list.
+Run a service for a shared reading list.
 
 - `POST /books` adds a title.
 - `GET /books` returns the current list.
+- `DELETE /books/{id}` removes a title.
 - Books remain available when the application restarts.
+
+## Permissions
+
+- Anyone can browse books.
+- Only invited people, workspace members, and access tokens can add books.
+- Only admins and owners can delete books.
 
 ## Acceptance
 
 - Add a title, restart the application, and confirm that `GET /books` still
   returns it.
 ```
+
+The rules under Permissions are plain language. The agent turns them into code that enforces them. See [Authorization](environment.md#authorization).
 
 At a framework level, the above example covers the minimal required items. [Goals](goals.md) walks through everything else a goal specification can include: frontmatter, skills, rubrics, and packages.
 
@@ -228,8 +237,9 @@ Inference $3.40 (Telos)
 
 Costs come in two lines: `Cloud` (compute and storage) and `Inference` (through Telos, your own API key, or a subscription; see [Models](models.md)).
 
-Once ready, open the service and verify that the behavior is as desired.
-In this case, you would exercise `POST /books` and `GET /books` through the public URL to confirm everything is in order.
+Once ready, open the service in your browser and verify that the behavior is as desired.
+
+By default, only members of your workspace can open the service, so "anyone can browse books" means anyone in your workspace. To let people outside it browse too, open the Goal on the web, click **Share**, and set **Anyone with the link** to **Service only**. See [Access model](environment.md#access-model) for other ways to share.
 
 Congratulations! Your first Goal is live.
 

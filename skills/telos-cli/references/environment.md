@@ -93,15 +93,15 @@ A few additional details on this feature:
 - One credential can serve multiple declared hosts.
 - Only owners and admins of a workspace can create, edit, or delete credentials.
 
-## Authentication and authorization
+## Access model
 
-By default, only the members of a Goal's workspace have access to its service. Owners and admins can also invite people by email, create access tokens for programs, or turn on "Anyone with the link". Telos checks who is trying to access it, then whether they are allowed in.
+Telos uses a visitor's identity to determine their level of access to a Goal's service.
 
 ### Authentication
 
 There are two ways to establish your identity.
 
-In a browser, sign in with Telos. Visitors who aren't signed in are sent to sign in, then returned to the page they asked for. A sign-in lasts 8 hours.
+In a browser, sign in with Telos. If a service requires authentication, Telos redirects you to the sign-in page first.
 
 From a program (e.g. a script or `curl`), send an access token in the `Telos-Token` header:
 
@@ -110,26 +110,40 @@ curl https://reading-list-c7d2f0a4e8.usetelos.ai/books \
   -H 'Telos-Token: <token>'
 ```
 
-Workspace owners and admins can create and revoke tokens in the Goal's dashboard in the web UI. A token is shown once, when it is created, and stops working as soon as it is revoked.
+Workspace owners and admins can create and revoke tokens in the Goal's dashboard in the web UI. A token is shown once, when it is created, and stops working as soon as it is revoked. A program using one always has the `token` role, whoever created it.
 
 ### Authorization
 
-Members of a Goal's workspace can always open its service. From the Goal's Share button, owners and admins can also let in:
+#### Platform-level: who can open the service
+
+Telos checks this before a request reaches the service. By default, only members of the Goal's workspace can open it. From the Goal's **Share** menu, owners and admins can also let in:
 
 - **Specific people:** invite them by email. An invite is for that one Goal only, and it can always be revoked.
 - **Anyone with the link:** anyone can open the service without signing in. This is off by default.
 
-For each, choose "Service only" or "Service and goal". "Service and goal" also lets people open a read-only Goal page. Only workspace members can comment, edit, or propose changes.
+For each, choose **Service only** or **Service and goal**, which also shows them a read-only Goal page.
 
-The service also knows each visitor's role:
+#### Service-level: what they can do
+
+The generated service receives each visitor's identity and can restrict actions based on their role:
 
 | Role | Who |
 |---|---|
-| `anyone` | Everyone else, when "Anyone with the link" is on |
+| `anyone` | Everyone else, when **Anyone with the link** is on |
 | `invited` | Someone invited to the Goal by email |
 | `member` | A member of the Goal's workspace |
 | `admin` | An admin of the Goal's workspace |
 | `owner` | An owner of the Goal's workspace |
-| `token` | A program using an access token |
+| `token` | A program using an access token, created and revoked in the Goal's dashboard |
 
-You can specify via your Goal spec to give roles different permissions, such as "only admins and owners can delete books".
+Set the rules in your goal spec. For example, for a reading list:
+
+```markdown
+- Anyone can browse books.
+- Only invited people, workspace members, and access tokens can add books.
+- Only admins and owners can delete books.
+```
+
+Write them in natural language (no special strings required). The agent interprets them and enforces them in the service's code.
+
+"Anyone" does not mean public by default; it means anyone who can open the service.
