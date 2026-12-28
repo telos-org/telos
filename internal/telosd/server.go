@@ -31,14 +31,12 @@ func Run(ctx context.Context, cfg Config, runtime sessionapi.RuntimeIdentity) er
 		return err
 	}
 	materializer := newApplyPackageMaterializer(baseStore.PackageRoot, cfg.Auth.Token)
-	defaults := cloudControllerDefaults()
-	rootID := os.Getenv("TELOS_SESSION_ID")
+	var defaults controllerDefaults
 	if b := cfg.Bootstrap; b != nil {
 		if err := b.configure(materializer); err != nil {
 			return err
 		}
 		baseStore.PackageRoot = b.PackageRoot
-		rootID = b.ID
 		defaults = controllerDefaults{Model: b.Inference.Model, Thinking: b.Inference.Thinking, AgentTimeoutSec: b.AgentTimeoutSec}
 	}
 	if err := installAddedSkills(ctx, materializer); err != nil {
@@ -58,16 +56,12 @@ func Run(ctx context.Context, cfg Config, runtime sessionapi.RuntimeIdentity) er
 		log.Printf("ensure root workers: %v", err)
 	}
 	startRootWorkerReconciler(ctx, reconciler)
-	// TODO(rohangpta): Remove once no server is provisioned with an environment-only bootstrap.
-	if cfg.Bootstrap == nil {
-		startSessionBootstrapReconciler(ctx, reconciler, materializer)
-	}
 
 	mux := http.NewServeMux()
 	authorizer := sessionapi.NewBearerAuthorizer(baseStore, cfg.Auth.Token)
 	sessionapi.RegisterRoutes(mux, reconciler, authorizer, runtime)
 	mux.HandleFunc("GET /api/readyz", func(w http.ResponseWriter, _ *http.Request) {
-		if rootID != "" && !baseStore.WorkerReady(rootID) {
+		if b := cfg.Bootstrap; b != nil && !baseStore.WorkerReady(b.ID) {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
