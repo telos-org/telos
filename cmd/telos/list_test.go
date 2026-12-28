@@ -104,6 +104,9 @@ func TestCmdListShowsCloudSessionsForConfiguredCloud(t *testing.T) {
 				"package_ref":               "@telos/auth:1.0.0",
 				"package_digest":            "sha256:8f21c47a91ee1438e724bdb55edc81af864db782c29dfb10870e8cdb304f6e1a",
 				"current_revision_sequence": 3,
+				"runtime_version":           "v0.3.3+master.76a28c295991",
+				"agent_model":               "telos-bifrost/telos/default",
+				"inference":                 map[string]string{"source": "managed", "tier": "default"},
 				"service_url":               "https://auth.example.com",
 				"created_at":                "then",
 				"updated_at":                "now",
@@ -128,6 +131,8 @@ func TestCmdListShowsCloudSessionsForConfiguredCloud(t *testing.T) {
 		"NAME",
 		"STATUS",
 		"REVISION",
+		"PACKAGE", "RUNTIME", "MODEL",
+		"@telos/auth:1.0.0", "v0.3.3+master.76a28c295991", "  telos/default  ",
 		"SERVICE",
 		"ID",
 		"auth",
@@ -140,7 +145,7 @@ func TestCmdListShowsCloudSessionsForConfiguredCloud(t *testing.T) {
 			t.Fatalf("wide list output missing %q:\n%s", want, wideOut)
 		}
 	}
-	for _, notWant := range []string{"TARGET", "PACKAGE", "@telos/auth:1.0.0", "8f21c47a91ee1"} {
+	for _, notWant := range []string{"TARGET", "telos-bifrost/", "8f21c47a91ee1"} {
 		if strings.Contains(wideOut, notWant) {
 			t.Fatalf("wide list output should omit %q:\n%s", notWant, wideOut)
 		}
@@ -234,14 +239,16 @@ func TestCmdListContextFlagOverridesEnvironment(t *testing.T) {
 }
 
 func TestPrintCloudSessionDescriptionShowsProductSurfaces(t *testing.T) {
+	runtime := "v0.3.2"
 	serviceURL := "https://auth.example.com"
 	session := cloud.SessionRecord{
-		ID:            "sess_123",
-		Name:          "auth",
-		State:         "healthy",
-		Status:        "ready",
-		Message:       "The agent finished and the verifier accepted the result.",
-		PackageRef:    "@telos/auth:1.0.0",
+		ID:             "sess_123",
+		Name:           "auth",
+		State:          "healthy",
+		Status:         "ready",
+		Message:        "The agent finished and the verifier accepted the result.",
+		PackageRef:     "@telos/auth:1.0.0",
+		RuntimeVersion: &runtime, AgentModel: "telos/default",
 		PackageDigest: "sha256:8f21c47a91ee1438e724bdb55edc81af864db782c29dfb10870e8cdb304f6e1a",
 		ServiceURL:    &serviceURL,
 		CreatedAt:     "then",
@@ -256,6 +263,7 @@ func TestPrintCloudSessionDescriptionShowsProductSurfaces(t *testing.T) {
 		"Name      auth",
 		"Status    ready",
 		"Goal      sess_123",
+		"Package   @telos/auth:1.0.0", "Runtime   v0.3.2", "Model     telos/default",
 		"Revision  3\n",
 		"Service   https://auth.example.com",
 	} {
@@ -264,7 +272,7 @@ func TestPrintCloudSessionDescriptionShowsProductSurfaces(t *testing.T) {
 		}
 	}
 	for _, notWant := range []string{
-		"Target", "Package", "Runtime", "Lifecycle", "status reason",
+		"Target", "8f21c47a91ee1", "Lifecycle", "status reason",
 	} {
 		if strings.Contains(text, notWant) {
 			t.Fatalf("cloud session description should omit %q:\n%s", notWant, text)

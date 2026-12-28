@@ -196,6 +196,8 @@ func printCloudSessionDescriptionForContext(
 	printSummaryField(out, "Status", cloudSessionDisplayStatus(session))
 	printSummaryField(out, "Goal", session.ID)
 	printSummaryField(out, "Revision", revisionNumber(session))
+	printSummaryField(out, "Package", session.PackageRef)
+	printSummaryField(out, "Runtime", optionalSessionString(session.RuntimeVersion))
 	printCloudInferenceSummary(out, session)
 	if contextName != "" {
 		printSummaryField(out, "Context", contextName)
