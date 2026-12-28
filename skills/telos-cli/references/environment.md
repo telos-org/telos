@@ -144,6 +144,6 @@ Set the rules in your goal spec. For example, for a reading list:
 - Only admins and owners can delete books.
 ```
 
-Write them in natural language; no special strings are needed. The agent interprets them and enforces them in the service's code.
+Write them in natural language (no special strings required). The agent interprets them and enforces them in the service's code.
 
 "Anyone" does not mean public by default; it means anyone who can open the service.
