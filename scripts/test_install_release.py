@@ -117,6 +117,39 @@ class InstallReleaseTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assert_installed(local=True)
 
+    def test_daemon_only_uses_pinned_artifact_without_cli_or_skill_access(self):
+        digest = hashlib.sha256((self.release / self.daemon_artifact).read_bytes()).hexdigest()
+        for name in ("SHA256SUMS", self.cli_artifact, "telos-cli-skill.tar.gz"):
+            (self.release / name).unlink()
+        self.binaries.mkdir()
+        (self.binaries / "telos").write_bytes(b"local CLI")
+        (self.binaries / ".telos-skill-path").write_text("unrelated")
+        result = self.install(
+            args=("--telosd-only",), extra_env={"TELOS_TELOSD_DIGEST": "sha256:" + digest}
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.binaries / "telos").read_bytes(), b"local CLI")
+        self.assertEqual((self.binaries / ".telos-skill-path").read_text(), "unrelated")
+        self.assertFalse(self.skills.exists())
+        self.assertEqual((self.binaries / "telosd").read_bytes(), (self.release / self.daemon_artifact).read_bytes())
+        self.assertEqual((self.binaries / "telosd").stat().st_mode & 0o777, 0o755)
+
+    def test_daemon_only_rejects_wrong_pin_even_when_release_checksums_match(self):
+        self.assertEqual(self.install(args=("--telosd-only",)).returncode, 0)
+        self.assertFalse((self.binaries / "telos").exists())
+        (self.binaries / "telosd").write_bytes(b"working daemon")
+        for pin in ("sha256:" + "0" * 64, "wrong"):
+            result = self.install(
+                args=("--telosd-only",), extra_env={"TELOS_TELOSD_DIGEST": pin}
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual((self.binaries / "telosd").read_bytes(), b"working daemon")
+            self.assert_no_staging_left()
+
+    def test_conflicting_modes_install_nothing(self):
+        self.assertNotEqual(self.install(local=True, args=("--telosd-only",)).returncode, 0)
+        self.assertFalse(self.binaries.exists())
+
     def test_help_and_unknown_options_do_not_install(self):
         for option in ("--help", "-h", "--with-telos"):
             with self.subTest(option=option):
