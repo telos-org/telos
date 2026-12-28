@@ -37,7 +37,7 @@ func TestCreateSession(t *testing.T) {
 
 	body := `{
 		"spec_markdown": "---\nversion: 0.1.0\nname: my-task\nplatform: local\n---\n# My Task\n",
-		"model": "claude-opus-4-6",
+		"model": "anthropic/claude-opus-4-6",
 		"thinking": "medium",
 		"max_cost_usd": 10.0
 	}`
@@ -71,7 +71,7 @@ func TestCreateSession(t *testing.T) {
 	}
 
 	// Config should reflect the request parameters.
-	assertConfigStr(t, session.Config, "model", "claude-opus-4-6")
+	assertConfigStr(t, session.Config, "model", "anthropic/claude-opus-4-6")
 	assertConfigStr(t, session.Config, "thinking", "medium")
 	assertConfigFloat(t, session.Config, "max_cost_usd", 10.0)
 
@@ -1524,7 +1524,7 @@ func TestGetSession(t *testing.T) {
 	srv, _ := newTestServer(t)
 	defer srv.Close()
 
-	created := createSession(t, srv.URL, createSessionBodyWithConfig(t, "x", "m", "high"))
+	created := createSession(t, srv.URL, createSessionBodyWithConfig(t, "x", "provider/m", "high"))
 
 	resp, err := http.Get(srv.URL + "/api/sessions/" + created.SessionID)
 	if err != nil {

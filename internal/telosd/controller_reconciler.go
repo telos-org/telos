@@ -1,6 +1,7 @@
 package telosd
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -248,9 +249,7 @@ func (s *controllerReconciler) inheritParentInference(req sessionapi.SessionCrea
 }
 
 func (d controllerDefaults) apply(kind sessionapi.SessionKind, req *sessionapi.SessionCreateRequest) error {
-	if strings.TrimSpace(req.Model) == "" {
-		req.Model = d.Model
-	}
+	req.Model = cmp.Or(req.Model, d.Model)
 	if req.Model == "" {
 		return fmt.Errorf("supply a model or set TELOS_CLOUD_DEFAULT_MODEL: %w", sessionapi.ErrInvalidSession)
 	}

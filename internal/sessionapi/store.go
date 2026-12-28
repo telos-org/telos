@@ -150,6 +150,11 @@ func (fs *FileStore) createLocked(req SessionCreateRequest) (*Session, error) {
 			return nil, err
 		}
 	}
+	if req.Model != "" {
+		if _, _, err := ParseModel(req.Model); err != nil {
+			return nil, err
+		}
+	}
 	id, dir, err := fs.createSessionDir(req, sessionKind)
 	if err != nil {
 		return nil, err

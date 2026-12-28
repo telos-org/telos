@@ -138,16 +138,30 @@ type InferenceConnection struct {
 
 var modelDefinitionFields = map[string]bool{"id": true, "name": true, "api": true, "reasoning": true, "thinkingLevelMap": true, "input": true, "cost": true, "contextWindow": true, "maxTokens": true, "samplingParams": true, "compat": true}
 
+// MaxModelBytes limits the full provider/model identifier.
+const MaxModelBytes = 512
+
+// ParseModel splits only the first slash. Pi resolves the remaining ID in its catalog.
+func ParseModel(model string) (string, string, error) {
+	provider, id, _ := strings.Cut(model, "/")
+	if provider == "" || id == "" || len(model) > MaxModelBytes || strings.ContainsAny(model, " \t\r\n\x00") {
+		return "", "", fmt.Errorf("inference model must use <provider>/<model-id> with no whitespace or NUL and at most %d bytes: %w", MaxModelBytes, ErrInvalidSession)
+	}
+	return provider, id, nil
+}
+
 func (s *InferenceSettings) Validate() error {
 	if string(s.ModelDefinition) == "null" {
 		s.ModelDefinition = nil
 	}
-	provider, modelID, ok := strings.Cut(s.Model, "/")
-	switch {
-	case s.Generation <= 0:
+	if s.Generation <= 0 {
 		return fmt.Errorf("inference generation must be positive: %w", ErrInvalidSession)
-	case !ok || provider == "" || modelID == "" || len(s.Model) > 512 || strings.ContainsAny(s.Model, " \t\r\n\x00"):
-		return fmt.Errorf("inference model must use <provider>/<model-id>: %w", ErrInvalidSession)
+	}
+	provider, modelID, err := ParseModel(s.Model)
+	if err != nil {
+		return err
+	}
+	switch {
 	case s.Thinking == "" || len(s.Thinking) > 32 || strings.ContainsAny(s.Thinking, " \t\r\n\x00"):
 		return fmt.Errorf("inference thinking must be a non-empty level: %w", ErrInvalidSession)
 	case len(s.ModelDefinition) == 0 && s.Connection != nil:

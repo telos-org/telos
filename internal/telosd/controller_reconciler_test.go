@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -338,6 +339,25 @@ func TestControllerRequiresModelOnlyWhenCreatingSession(t *testing.T) {
 	updated, err := store.UpdateSpec("demo", update)
 	if err != nil || updated.Session.Config["model"] != "provider/model" {
 		t.Fatalf("update with saved model: %+v, %v", updated, err)
+	}
+}
+
+func TestControllerRejectsMalformedModelsBeforeStartingWorkers(t *testing.T) {
+	spec := "---\nversion: 0.1.0\nname: demo\n---\n# Demo\n"
+	base := sessionapi.NewFileStore(t.TempDir(), sessionapi.RuntimeCloud)
+	substrate := &recordingSubstrate{}
+	store := newControllerReconciler(base, substrate, nil, controllerDefaults{Model: "missing-provider"})
+	for _, model := range []string{"", "bare", "/model", "provider/", "p/m\tn", "p/" + strings.Repeat("m", 511)} {
+		_, err := store.Create(sessionapi.SessionCreateRequest{SpecMarkdown: &spec, Model: model})
+		if !errors.Is(err, sessionapi.ErrInvalidSession) {
+			t.Fatalf("create with model %q: %v", model, err)
+		}
+	}
+	if _, err := store.UpdateSpec("demo", sessionapi.SessionSpecUpdateRequest{SpecMarkdown: spec}); !errors.Is(err, sessionapi.ErrInvalidSession) {
+		t.Fatalf("create by PUT with malformed default: %v", err)
+	}
+	if entries, err := os.ReadDir(base.Root); err != nil || len(entries) != 0 || len(substrate.applies) != 0 {
+		t.Fatalf("rejected model left session state or started a worker: %v, %v, %v", entries, substrate.applies, err)
 	}
 }
 
