@@ -45,7 +45,7 @@ func (fs *FileStore) ConfirmPause(ctx context.Context, id, digest string) (*Dura
 		return nil, ErrNotFound
 	}
 	m, err := withLockedManifest(path, func(m *Manifest) error {
-		if !m.Paused || m.Intervention != nil || m.Setup().PackageDigest != digest || !fs.workerReady(id, m) {
+		if !m.Paused || m.Intervention != nil || m.Setup().PackageDigest != digest || !fs.workerReady(id, m) || fs.anyUnder(id, stoppedUncleanly) {
 			return refusal{ErrConflict, "The requested session has not drained under an operator pause."}
 		}
 		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)

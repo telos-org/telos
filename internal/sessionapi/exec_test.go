@@ -579,6 +579,20 @@ func TestCheckpointRequiresExclusiveOperatorPauseAndDrainedTree(t *testing.T) {
 	}
 	check(digest, 409)
 	running.Close()
+	childPath := filepath.Join(store.Root, child.SessionID, "session.json")
+	child.UncleanStop = &sessionapi.UncleanStop{Boot: sessionapi.BootID()}
+	if err := sessionapi.WriteManifest(childPath, &child); err != nil {
+		t.Fatal(err)
+	}
+	check(digest, 409)
+	if err := os.WriteFile(childPath, []byte("truncated"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check(digest, 409)
+	child.UncleanStop = nil
+	if err := sessionapi.WriteManifest(childPath, &child); err != nil {
+		t.Fatal(err)
+	}
 	check(digest, 200)
 	check(digest, 200)
 	lock.Close()

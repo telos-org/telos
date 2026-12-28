@@ -172,19 +172,23 @@ const uncleanStopDetail = "The agents stopped unexpectedly and may have left a p
 func (fs *FileStore) agentsRunning(rootID string) bool { return fs.anyUnder(rootID, executionRunning) }
 
 // anyUnder reports whether is holds for the root session or any session under
-// it, and assumes it does when it cannot list them.
+// it, and assumes it does when it cannot verify their lineage.
 func (fs *FileStore) anyUnder(rootID string, is func(dir string, m *Manifest) bool) bool {
 	entries, err := os.ReadDir(fs.Root)
 	if err != nil {
 		return true
 	}
 	for _, entry := range entries {
-		dir := fs.sessionDir(entry.Name())
-		m, err := ReadManifest(filepath.Join(dir, "session.json"))
-		if err != nil {
+		if entry.Type().IsRegular() {
 			continue
 		}
-		if _, rootDir := ReadRootManifest(dir); filepath.Base(rootDir) == rootID && is(dir, m) {
+		dir := fs.sessionDir(entry.Name())
+		m, err := ReadManifest(filepath.Join(dir, "session.json"))
+		if !entry.IsDir() || err != nil || m.SessionID != entry.Name() {
+			return true
+		}
+		root, rootDir := ReadRootManifest(dir)
+		if root == nil || (filepath.Base(rootDir) == rootID && is(dir, m)) {
 			return true
 		}
 	}
