@@ -31,23 +31,40 @@ func Run(ctx context.Context, cfg Config, runtime sessionapi.RuntimeIdentity) er
 		return err
 	}
 	materializer := newApplyPackageMaterializer(baseStore.PackageRoot, cfg.Auth.Token)
+	defaults := cloudControllerDefaults()
+	rootID := os.Getenv("TELOS_SESSION_ID")
+	if b := cfg.Bootstrap; b != nil {
+		if err := b.configure(materializer); err != nil {
+			return err
+		}
+		baseStore.PackageRoot = b.PackageRoot
+		rootID = b.ID
+		defaults = controllerDefaults{Model: b.Inference.Model, Thinking: b.Inference.Thinking, AgentTimeoutSec: b.AgentTimeoutSec}
+	}
 	if err := installAddedSkills(ctx, materializer); err != nil {
 		return err
+	}
+	reconciler := newControllerReconciler(baseStore, substrate, materializer, defaults)
+	if b := cfg.Bootstrap; b != nil {
+		if err := b.prepare(ctx, baseStore, materializer); err != nil {
+			return fmt.Errorf("bootstrap session: %w", err)
+		}
 	}
 	if err := baseStore.RecoverCommands(); err != nil {
 		log.Printf("recover commands: %v", err)
 	}
-	reconciler := newControllerReconciler(baseStore, substrate, materializer, cloudControllerDefaults())
 	if err := reconciler.ensureRootWorkers("server_started"); err != nil {
 		log.Printf("ensure root workers: %v", err)
 	}
 	startRootWorkerReconciler(ctx, reconciler)
-	startSessionBootstrapReconciler(ctx, reconciler, materializer)
+	// TODO(rohangpta): Remove once no server is provisioned with an environment-only bootstrap.
+	if cfg.Bootstrap == nil {
+		startSessionBootstrapReconciler(ctx, reconciler, materializer)
+	}
 
 	mux := http.NewServeMux()
 	authorizer := sessionapi.NewBearerAuthorizer(baseStore, cfg.Auth.Token)
 	sessionapi.RegisterRoutes(mux, reconciler, authorizer, runtime)
-	rootID := os.Getenv("TELOS_SESSION_ID")
 	mux.HandleFunc("GET /api/readyz", func(w http.ResponseWriter, _ *http.Request) {
 		if rootID != "" && !baseStore.WorkerReady(rootID) {
 			w.WriteHeader(http.StatusServiceUnavailable)

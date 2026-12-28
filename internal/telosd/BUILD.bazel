@@ -4,6 +4,7 @@ go_library(
     name = "telosd",
     srcs = [
         "added_skills.go",
+        "bootstrap.go",
         "config.go",
         "controller_reconciler.go",
         "local_process_worker.go",
