@@ -231,7 +231,11 @@ func testPiConnectionTransport(t *testing.T, binary, api string) {
 			"baseUrl": "https://old.test/v1", "api": api, "apiKey": "stale-key", "headers": staleHeaders("provider"),
 			"models": []any{configured}, "modelOverrides": map[string]any{run.modelID: override},
 		}}})
-		write("models.json", modelsData)
+		// A newly provisioned worker has no catalog on disk. A previous
+		// provider configuration may still exist on a restored one.
+		if i != 0 || api != "openai-completions" {
+			write("models.json", modelsData)
+		}
 		config := piStartupConfig{Model: provider + "/" + run.modelID, Definition: definition,
 			Connection: &sessionapi.InferenceConnection{Provider: provider, BaseURL: models.URL + basePath, APIKey: run.key, AuthHeader: i == 1 && api != "anthropic-messages"}}
 		data, _ := json.Marshal(config)

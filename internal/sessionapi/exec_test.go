@@ -513,3 +513,88 @@ func TestPausingAgainKeepsThePauseWindowsCommands(t *testing.T) {
 		t.Fatalf("the resume note lost the command:\n%s", note)
 	}
 }
+
+func TestCheckpointRequiresExclusiveOperatorPauseAndDrainedTree(t *testing.T) {
+	srv, store := newBearerTestServer(t, "operator-token")
+	defer srv.Close()
+	root, token := writeAuthorizedSession(t, store.Root, "g_root", sessionapi.KindController, nil)
+	child, _ := writeAuthorizedSession(t, store.Root, "sess_child", sessionapi.KindTask, &root.SessionID)
+	dir := filepath.Join(store.Root, root.SessionID)
+	lock, err := os.Create(filepath.Join(dir, "runner.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	digest := "sha256:" + strings.Repeat("2", 64)
+	root.Runner = &sessionapi.Runner{PID: os.Getpid(), StartedAt: time.Now().UTC().Format(time.RFC3339Nano), Boot: sessionapi.BootID()}
+	root.PackageDigest = &digest
+	path := filepath.Join(dir, "session.json")
+	save := func() {
+		if err := sessionapi.WriteManifest(path, &root); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save()
+	route := "/api/sessions/" + root.SessionID + "/checkpoint"
+	check := func(pin string, want int) {
+		t.Helper()
+		code, body := operatorCall(t, srv, "POST", route, `{"package_digest":"`+pin+`"}`)
+		if code != want {
+			t.Fatalf("checkpoint = %d %s, want %d", code, body, want)
+		}
+		if want == 200 {
+			var proof sessionapi.DurablePause
+			if json.Unmarshal([]byte(body), &proof) != nil || proof.SessionID != root.SessionID || !proof.Durable || proof.PackageDigest != digest {
+				t.Fatalf("bad proof: %s", body)
+			}
+		}
+	}
+	req, _ := http.NewRequest("POST", srv.URL+route, strings.NewReader(`{"package_digest":"`+digest+`"}`))
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 403 {
+		t.Fatalf("worker confirmed its own checkpoint: %d", resp.StatusCode)
+	}
+	check(digest, 409)
+	root.Paused = true
+	root.Intervention = &sessionapi.Intervention{PauseID: "manual"}
+	save()
+	check(digest, 409)
+	root.Intervention = nil
+	save()
+	check("stale", 409)
+	running, err := sessionapi.AcquireExecution(filepath.Join(store.Root, child.SessionID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if store.WorkerReady(root.SessionID) {
+		t.Fatal("paused worker is ready before child stopped")
+	}
+	check(digest, 409)
+	running.Close()
+	childPath := filepath.Join(store.Root, child.SessionID, "session.json")
+	child.UncleanStop = &sessionapi.UncleanStop{Boot: sessionapi.BootID()}
+	if err := sessionapi.WriteManifest(childPath, &child); err != nil {
+		t.Fatal(err)
+	}
+	check(digest, 409)
+	if err := os.WriteFile(childPath, []byte("truncated"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check(digest, 409)
+	child.UncleanStop = nil
+	if err := sessionapi.WriteManifest(childPath, &child); err != nil {
+		t.Fatal(err)
+	}
+	check(digest, 200)
+	check(digest, 200)
+	lock.Close()
+	check(digest, 409)
+}

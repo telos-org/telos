@@ -36,6 +36,10 @@ func AddedSkills() ([]AddedSkill, error) {
 	if err := json.Unmarshal([]byte(raw), &entries); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", AddedSkillsEnv, err)
 	}
+	return ParseAddedSkills(entries)
+}
+
+func ParseAddedSkills(entries []string) ([]AddedSkill, error) {
 	skills := make([]AddedSkill, 0, len(entries))
 	seen := map[string]bool{}
 	for _, entry := range entries {

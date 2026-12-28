@@ -1,21 +1,29 @@
 #!/usr/bin/env sh
 set -eu
 
-install_telosd=0
+mode=default
 for option in "$@"; do
   case "$option" in
-    --with-telosd) install_telosd=1 ;;
+    --with-telosd|--telosd-only)
+      if [ "$mode" != default ] && [ "$mode" != "$option" ]; then
+        echo "telos install: choose either --with-telosd or --telosd-only" >&2
+        exit 1
+      fi
+      mode="$option"
+      ;;
     --help|-h)
       cat <<'EOF'
-Usage: install.sh [--with-telosd] [--help]
+Usage: install.sh [--with-telosd | --telosd-only] [--help]
 
 Install the Telos CLI and bundled skill. An existing telosd is also updated.
 
   --with-telosd  Include the daemon for local execution.
+  --telosd-only  Install only the daemon.
   --help, -h    Show this help.
 
 Environment:
   TELOS_INSTALL_DIR       Binary directory (default: $HOME/.local/bin).
+  TELOS_TELOSD_DIGEST     Optional sha256: digest for --telosd-only.
   TELOS_AGENT_SKILLS_DIR  Skill directory (default: $HOME/.agents/skills).
                          Reinstalls remember the previous skill directory.
 EOF
@@ -31,19 +39,21 @@ done
 release_base_url="${TELOS_RELEASE_BASE_URL:-https://usetelos.ai/releases}"
 version="@TELOS_VERSION@"
 install_dir="${TELOS_INSTALL_DIR:-$HOME/.local/bin}"
-agent_skills_dir="${TELOS_AGENT_SKILLS_DIR:-$HOME/.agents/skills}"
-if [ -e "$install_dir/telosd" ] || [ -L "$install_dir/telosd" ]; then
-  install_telosd=1
+if [ "$mode" = default ] && { [ -e "$install_dir/telosd" ] || [ -L "$install_dir/telosd" ]; }; then
+  mode=--with-telosd
 fi
-if [ -z "${TELOS_AGENT_SKILLS_DIR:-}" ] && [ -f "$install_dir/.telos-skill-path" ]; then
-  recorded_skill="$(cat "$install_dir/.telos-skill-path")"
-  case "$recorded_skill" in
-    /telos-cli|/*/telos-cli) agent_skills_dir="$(dirname "$recorded_skill")" ;;
-    *)
-      echo "telos install: invalid installed skill path; set TELOS_AGENT_SKILLS_DIR to its parent directory" >&2
-      exit 1
-      ;;
-  esac
+if [ "$mode" != --telosd-only ]; then
+  agent_skills_dir="${TELOS_AGENT_SKILLS_DIR:-$HOME/.agents/skills}"
+  if [ -z "${TELOS_AGENT_SKILLS_DIR:-}" ] && [ -f "$install_dir/.telos-skill-path" ]; then
+    recorded_skill="$(cat "$install_dir/.telos-skill-path")"
+    case "$recorded_skill" in
+      /telos-cli|/*/telos-cli) agent_skills_dir="$(dirname "$recorded_skill")" ;;
+      *)
+        echo "telos install: invalid installed skill path; set TELOS_AGENT_SKILLS_DIR to its parent directory" >&2
+        exit 1
+        ;;
+    esac
+  fi
 fi
 
 need() {
@@ -55,7 +65,7 @@ need() {
 
 need curl
 need chmod
-need tar
+if [ "$mode" != --telosd-only ]; then need tar; fi
 
 os="$(uname -s | tr '[:upper:]' '[:lower:]')"
 arch="$(uname -m)"
@@ -127,13 +137,24 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-curl -fsSL "$base_url/SHA256SUMS" -o "$bin_stage/SHA256SUMS"
+pin=""
+if [ "$mode" = --telosd-only ]; then pin="${TELOS_TELOSD_DIGEST:-}"; fi
+if [ -z "$pin" ]; then
+  curl -fsSL "$base_url/SHA256SUMS" -o "$bin_stage/SHA256SUMS"
+elif ! printf '%s\n' "$pin" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
+  echo "telos install: invalid TELOS_TELOSD_DIGEST" >&2
+  exit 1
+fi
 
 download_verified() {
   artifact="$1"
   dest="$2"
   curl -fsSL "$base_url/$artifact" -o "$dest"
-  expected="$(awk -v file="$artifact" '$2 == file { print $1 }' "$bin_stage/SHA256SUMS")"
+  if [ -n "$pin" ]; then
+    expected="${pin#sha256:}"
+  else
+    expected="$(awk -v file="$artifact" '$2 == file { print $1 }' "$bin_stage/SHA256SUMS")"
+  fi
   if [ -z "$expected" ]; then
     echo "telos install: checksum missing for $artifact" >&2
     exit 1
@@ -154,25 +175,30 @@ download_verified() {
 
 # Components are replaced in this order. The CLI goes last, so a failed
 # replacement leaves a working CLI to install again with.
-components=".telos-skill-path telos"
-if [ "$install_telosd" -eq 1 ]; then
-  components=".telos-skill-path telosd telos"
+case "$mode" in
+  --telosd-only) components="telosd" ;;
+  --with-telosd) components=".telos-skill-path telosd telos" ;;
+  *) components=".telos-skill-path telos" ;;
+esac
+if [ "$mode" != default ]; then
   download_verified "telosd-$os-$arch" "$bin_stage/telosd"
 fi
-download_verified "telos-$os-$arch" "$bin_stage/telos"
-download_verified "telos-cli-skill.tar.gz" "$bin_stage/telos-cli-skill.tar.gz"
+if [ "$mode" != --telosd-only ]; then
+  download_verified "telos-$os-$arch" "$bin_stage/telos"
+  download_verified "telos-cli-skill.tar.gz" "$bin_stage/telos-cli-skill.tar.gz"
 
-mkdir -p "$agent_skills_dir"
-agent_skills_dir="$(cd "$agent_skills_dir" && pwd)"
-skill_target="$(resolve "$agent_skills_dir/telos-cli")"
-skill_stage="$(mktemp -d "$(dirname "$skill_target")/.telos-cli.XXXXXX")"
-tar -xzf "$bin_stage/telos-cli-skill.tar.gz" -C "$skill_stage"
-chmod 0755 "$skill_stage"
-if [ ! -f "$skill_stage/SKILL.md" ]; then
-  echo "telos install: telos-cli skill is missing SKILL.md" >&2
-  exit 1
+  mkdir -p "$agent_skills_dir"
+  agent_skills_dir="$(cd "$agent_skills_dir" && pwd)"
+  skill_target="$(resolve "$agent_skills_dir/telos-cli")"
+  skill_stage="$(mktemp -d "$(dirname "$skill_target")/.telos-cli.XXXXXX")"
+  tar -xzf "$bin_stage/telos-cli-skill.tar.gz" -C "$skill_stage"
+  chmod 0755 "$skill_stage"
+  if [ ! -f "$skill_stage/SKILL.md" ]; then
+    echo "telos install: telos-cli skill is missing SKILL.md" >&2
+    exit 1
+  fi
+  printf '%s\n' "$agent_skills_dir/telos-cli" > "$bin_stage/.telos-skill-path"
 fi
-printf '%s\n' "$agent_skills_dir/telos-cli" > "$bin_stage/.telos-skill-path"
 
 # Stage each file beside its target, so replacing it is one atomic rename.
 for component in $components; do
@@ -192,15 +218,17 @@ for component in $components; do
   fi
 done
 
-# A directory cannot be renamed over another, so the previous skill moves
-# aside first; cleanup puts it back if the new one does not take its place.
-if [ -e "$skill_target" ] || [ -L "$skill_target" ]; then
-  skill_previous="$skill_stage.previous"
-  mv "$skill_target" "$skill_previous"
+if [ -n "$skill_stage" ]; then
+  # A directory cannot be renamed over another, so the previous skill moves
+  # aside first; cleanup puts it back if the new one does not take its place.
+  if [ -e "$skill_target" ] || [ -L "$skill_target" ]; then
+    skill_previous="$skill_stage.previous"
+    mv "$skill_target" "$skill_previous"
+  fi
+  mv "$skill_stage" "$skill_target"
+  rm -rf "$skill_previous"
+  skill_previous=""
 fi
-mv "$skill_stage" "$skill_target"
-rm -rf "$skill_previous"
-skill_previous=""
 for component in $components; do
   target="$(cat "$bin_stage/target-$component")"
   if ! mv -f "$(cat "$bin_stage/stage-$component")" "$target"; then
@@ -209,6 +237,10 @@ for component in $components; do
   fi
 done
 
+if [ "$mode" = --telosd-only ]; then
+  echo "installed telosd $version to $install_dir"
+  exit 0
+fi
 echo "installed telos $version to $install_dir"
 echo "installed @telos/telos-cli:@TELOS_SKILL_VERSION@ to $agent_skills_dir/telos-cli"
 
@@ -219,10 +251,10 @@ if [ -d "$HOME/.claude" ] && [ ! -e "$claude_skill" ] && [ ! -L "$claude_skill" 
   ln -s "$skill_target" "$claude_skill"
   echo "linked $claude_skill for Claude Code"
 fi
-if [ "$install_telosd" -eq 1 ]; then
+if [ "$mode" = --with-telosd ]; then
   echo "installed telosd $version to $install_dir"
 fi
-if [ "$install_telosd" -eq 1 ] && ! command -v pi >/dev/null 2>&1; then
+if [ "$mode" = --with-telosd ] && ! command -v pi >/dev/null 2>&1; then
   echo "For local Telos runs, install pi with: npm install -g @earendil-works/pi-coding-agent"
   echo "Then run pi and use /login to configure model credentials before your first local run."
   echo "pi setup: https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/quickstart.md"

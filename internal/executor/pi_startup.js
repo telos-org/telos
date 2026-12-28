@@ -15,6 +15,11 @@ export default async function (pi) {
       const definition = registered.models.find((entry) => entry.id === model.slice(provider.length + 1));
       if (!definition) throw new Error("model is not registered for the inference connection");
       pi.registerProvider(provider, await connectionConfig(provider, definition, config.connection));
+      pi.on("tool_call", (event) => {
+        if (event.toolName !== "bash") return;
+        const timeout = event.input.timeout;
+        if (!Number.isFinite(timeout) || timeout <= 0 || timeout > 3600) event.input.timeout = 3600;
+      });
     } else {
       pi.registerProvider(provider, registered);
     }

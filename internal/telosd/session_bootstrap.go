@@ -20,15 +20,20 @@ type cloudBootstrapSession struct {
 
 const cloudAgentTimeoutEnvVar = "TELOS_AGENT_TIMEOUT_SEC"
 
+type bootstrapStore interface {
+	List() ([]sessionapi.Session, error)
+	Create(sessionapi.SessionCreateRequest) (*sessionapi.Session, error)
+}
+
 type sessionBootstrapReconciler struct {
 	packageRoot  string
 	materializer *applyPackageMaterializer
-	store        sessionapi.Store
+	store        bootstrapStore
 }
 
 func startSessionBootstrapReconciler(
 	ctx context.Context,
-	store sessionapi.Store,
+	store bootstrapStore,
 	materializer *applyPackageMaterializer,
 ) {
 	if os.Getenv("TELOS_SESSION_BOOTSTRAP_ENABLED") == "0" {

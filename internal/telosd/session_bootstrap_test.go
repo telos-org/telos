@@ -2,7 +2,7 @@ package telosd
 
 import (
 	"context"
-	"io"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -12,7 +12,6 @@ import (
 type fakeReconcileStore struct {
 	sessions []sessionapi.Session
 	creates  []sessionapi.SessionCreateRequest
-	stops    []string
 }
 
 func (s *fakeReconcileStore) Create(req sessionapi.SessionCreateRequest) (*sessionapi.Session, error) {
@@ -38,45 +37,6 @@ func (s *fakeReconcileStore) Create(req sessionapi.SessionCreateRequest) (*sessi
 
 func (s *fakeReconcileStore) List() ([]sessionapi.Session, error) {
 	return append([]sessionapi.Session{}, s.sessions...), nil
-}
-
-func (s *fakeReconcileStore) Stop(id string) (*sessionapi.Session, error) {
-	s.stops = append(s.stops, id)
-	for i := range s.sessions {
-		if s.sessions[i].SessionID == id {
-			s.sessions[i].Status = sessionapi.StatusStopped
-			return &s.sessions[i], nil
-		}
-	}
-	return &sessionapi.Session{SessionID: id, Status: sessionapi.StatusStopped}, nil
-}
-
-func (s *fakeReconcileStore) Spec(string) (*sessionapi.SessionSpecResponse, error) {
-	return nil, sessionapi.ErrNotFound
-}
-func (s *fakeReconcileStore) UpdateSpec(string, sessionapi.SessionSpecUpdateRequest) (*sessionapi.SessionSpecUpdateResponse, error) {
-	return nil, sessionapi.ErrNotFound
-}
-func (s *fakeReconcileStore) Pause(string, bool, sessionapi.Note) (*sessionapi.Session, error) {
-	return nil, sessionapi.ErrNotFound
-}
-func (s *fakeReconcileStore) Resume(string, sessionapi.Note) (*sessionapi.Session, error) {
-	return nil, sessionapi.ErrNotFound
-}
-func (s *fakeReconcileStore) Exec(context.Context, string, sessionapi.ExecRequest) (*sessionapi.ExecResponse, error) {
-	return nil, sessionapi.ErrNotFound
-}
-func (s *fakeReconcileStore) Get(string) (*sessionapi.Session, error) {
-	return nil, sessionapi.ErrNotFound
-}
-func (s *fakeReconcileStore) Transcript(string) (string, error) {
-	return "", sessionapi.ErrNotFound
-}
-func (s *fakeReconcileStore) WriteWorkspace(string, io.Writer) error {
-	return sessionapi.ErrNotFound
-}
-func (s *fakeReconcileStore) Events(string) ([]sessionapi.SessionEvent, error) {
-	return nil, sessionapi.ErrNotFound
 }
 
 func TestSessionBootstrapReconcilerCreatesDesiredPackageSession(t *testing.T) {
@@ -150,8 +110,8 @@ func TestSessionBootstrapMatchesCloudSessionNameBeforeSpecName(t *testing.T) {
 	}}); err != nil {
 		t.Fatalf("reconcile: %v", err)
 	}
-	if len(store.creates) != 0 || len(store.stops) != 0 {
-		t.Fatalf("expected no changes, creates=%#v stops=%#v", store.creates, store.stops)
+	if len(store.creates) != 0 {
+		t.Fatalf("expected no changes, creates=%#v", store.creates)
 	}
 }
 
@@ -217,8 +177,8 @@ func TestSessionBootstrapCanBeDisabled(t *testing.T) {
 
 	startSessionBootstrapReconciler(context.Background(), store, nil)
 
-	if len(store.creates) != 0 || len(store.stops) != 0 {
-		t.Fatalf("expected disabled bootstrap to do nothing, creates=%#v stops=%#v", store.creates, store.stops)
+	if len(store.creates) != 0 {
+		t.Fatalf("expected disabled bootstrap to do nothing, creates=%#v", store.creates)
 	}
 }
 
@@ -245,8 +205,8 @@ func TestSessionBootstrapNoopsWhenDigestMatches(t *testing.T) {
 	}}); err != nil {
 		t.Fatalf("reconcile: %v", err)
 	}
-	if len(store.creates) != 0 || len(store.stops) != 0 {
-		t.Fatalf("expected no changes, creates=%#v stops=%#v", store.creates, store.stops)
+	if len(store.creates) != 0 {
+		t.Fatalf("expected no changes, creates=%#v", store.creates)
 	}
 }
 
@@ -274,7 +234,83 @@ func TestSessionBootstrapDoesNotOverwriteUpdatedPackageDigest(t *testing.T) {
 	}}); err != nil {
 		t.Fatalf("reconcile: %v", err)
 	}
-	if len(store.creates) != 0 || len(store.stops) != 0 {
-		t.Fatalf("expected bootstrap seed to leave updated session alone, creates=%#v stops=%#v", store.creates, store.stops)
+	if len(store.creates) != 0 {
+		t.Fatalf("expected bootstrap seed to leave updated session alone, creates=%#v", store.creates)
+	}
+}
+
+func TestConfiguredSessionRestartsWithoutReseedingOrRequiringDownloads(t *testing.T) {
+	pkg := buildMaterializerTestPackage(t, "auth")
+	root := t.TempDir()
+	cache := t.TempDir()
+	bundle, err := sessionapi.PackagePathForDigest(cache, pkg.Digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writePackageCacheEntry(bundle, pkg.Bytes); err != nil {
+		t.Fatal(err)
+	}
+	b := BootstrapConfig{ID: "g_auth", Name: "auth", PackageDigest: pkg.Digest, PackageRoot: cache, Inference: sessionapi.InferenceSettings{Model: "test/one", Thinking: "medium", ModelDefinition: []byte(`{"id":"one"}`)}}
+	m := newApplyPackageMaterializer(cache, "operator")
+	fs := sessionapi.NewFileStore(root, sessionapi.RuntimeCloud)
+	fs.PackageRoot = cache
+	prepare := func() error { return b.prepare(context.Background(), fs, m) }
+	if err := prepare(); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, b.ID, "session.json")
+	manifest, err := sessionapi.ReadManifest(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if manifest.Config.Model != "test/one" || manifest.Setup().PackageDigest != pkg.Digest || len(manifest.InferenceModelDefinition) == 0 {
+		t.Fatal("initial settings missing")
+	}
+	b.Restore = &RestoreConfig{ID: "checkpoint-one", CreatedAt: manifest.CreatedAt, SpecVersion: manifest.Setup().SpecVersion}
+	if err := prepare(); err == nil {
+		t.Fatal("accepted running restore")
+	}
+	if _, err := fs.Pause(b.ID, true, sessionapi.Note{}); err != nil {
+		t.Fatal(err)
+	}
+	b.Restore.SpecVersion++
+	if err := prepare(); err == nil {
+		t.Fatal("accepted wrong checkpoint revision")
+	}
+	b.Restore.SpecVersion--
+	if err := prepare(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sessionapi.MutateManifest(path, func(m *sessionapi.Manifest) error {
+		m.Paused = false
+		m.Config.Model = "test/two"
+		m.Config.InferenceGeneration = 1
+		m.InferenceModelDefinition = []byte(`{"id":"two"}`)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := prepare(); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.Stat(path)
+	if err != nil || !os.SameFile(before, after) {
+		t.Fatal("replaced an unchanged session on restart")
+	}
+	b.Restore.CreatedAt = "unrelated"
+	if err := prepare(); err == nil {
+		t.Fatal("accepted a different session with the same restore marker")
+	}
+	resumed, err := sessionapi.ReadManifest(path)
+	if err != nil || resumed.Config.Model != "test/two" || resumed.Paused || resumed.CreatedAt != manifest.CreatedAt {
+		t.Fatalf("lost state on restart: %v", err)
+	}
+	missing := sessionapi.NewFileStore(t.TempDir(), sessionapi.RuntimeCloud)
+	if b.prepare(context.Background(), missing, m) == nil {
+		t.Fatal("created a new session in place of missing restore data")
 	}
 }
