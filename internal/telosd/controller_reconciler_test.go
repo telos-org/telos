@@ -119,7 +119,7 @@ func TestSpecUpdateStoresInferenceConnectionWithoutEchoingKey(t *testing.T) {
 		model string
 		want  *sessionapi.InferenceConnection
 	}{{"", &next}, {"provider/other", &next}, {"other/model", nil}} {
-		req := store.applyCreateDefaults(sessionapi.SessionCreateRequest{ParentSessionID: &parent.Session.SessionID, Model: child.model})
+		req := store.inheritParentInference(sessionapi.SessionCreateRequest{ParentSessionID: &parent.Session.SessionID, Model: child.model})
 		if (req.InferenceConnection == nil) != (child.want == nil) || (child.want != nil && *req.InferenceConnection != *child.want) {
 			t.Fatalf("child %q connection = %+v", child.model, req.InferenceConnection)
 		}
@@ -173,7 +173,7 @@ func TestChildSessionsInheritParentInference(t *testing.T) {
 	if err != nil || m.Config.Model != "provider/new" || m.Config.Thinking != "max" || m.Config.InferenceGeneration != 1 || compactJSON(m.InferenceModelDefinition) != definition {
 		t.Fatalf("child did not inherit settings: %+v %s %v", m.Config, m.InferenceModelDefinition, err)
 	}
-	explicit := store.applyCreateDefaults(sessionapi.SessionCreateRequest{ParentSessionID: &parent.Session.SessionID, Model: "provider/explicit", Thinking: "low"})
+	explicit := store.inheritParentInference(sessionapi.SessionCreateRequest{ParentSessionID: &parent.Session.SessionID, Model: "provider/explicit", Thinking: "low"})
 	if explicit.Model != "provider/explicit" || explicit.Thinking != "low" || len(explicit.ModelDefinition) != 0 {
 		t.Fatalf("explicit child settings changed: %+v", explicit)
 	}

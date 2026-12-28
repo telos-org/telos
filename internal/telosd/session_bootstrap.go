@@ -25,12 +25,9 @@ const (
 )
 
 type sessionBootstrapReconciler struct {
-	packageRoot     string
-	materializer    *applyPackageMaterializer
-	model           string
-	thinking        string
-	agentTimeoutSec *int
-	store           sessionapi.Store
+	packageRoot  string
+	materializer *applyPackageMaterializer
+	store        sessionapi.Store
 }
 
 func startSessionBootstrapReconciler(
@@ -46,12 +43,9 @@ func startSessionBootstrapReconciler(
 		return
 	}
 	r := sessionBootstrapReconciler{
-		packageRoot:     strings.TrimSpace(os.Getenv("TELOS_PACKAGE_ROOT")),
-		materializer:    materializer,
-		model:           cloudSessionModel(),
-		thinking:        cloudSessionThinking(),
-		agentTimeoutSec: cloudAgentTimeoutSec(),
-		store:           store,
+		packageRoot:  strings.TrimSpace(os.Getenv("TELOS_PACKAGE_ROOT")),
+		materializer: materializer,
+		store:        store,
 	}
 	if r.packageRoot == "" {
 		return
@@ -108,23 +102,12 @@ func (r sessionBootstrapReconciler) reconcile(sessions []cloudBootstrapSession) 
 			return err
 		}
 		kind := sessionapi.KindController
-		model := strings.TrimSpace(r.model)
-		if model == "" {
-			model = cloudSessionModel()
-		}
-		thinking := strings.TrimSpace(r.thinking)
-		if thinking == "" {
-			thinking = cloudSessionThinking()
-		}
 		if _, err := r.store.Create(sessionapi.SessionCreateRequest{
 			PackagePath:      packagePath,
 			PackageDigest:    digest,
 			CloudSessionID:   strings.TrimSpace(session.CloudSessionID),
 			CloudSessionName: name,
 			SessionKind:      &kind,
-			Model:            model,
-			Thinking:         thinking,
-			AgentTimeoutSec:  r.agentTimeoutSec,
 		}); err != nil {
 			return fmt.Errorf("create session %s from package %s: %w", name, digest, err)
 		}
