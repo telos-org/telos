@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -84,7 +85,7 @@ func TestSpecUpdateStoresInferenceConnectionWithoutEchoingKey(t *testing.T) {
 	store := newControllerReconciler(base, &recordingSubstrate{}, nil, cloudControllerDefaults())
 	markdown := "---\nversion: 0.1.0\nname: parent\nplatform: cloud\n---\n# Parent\n"
 	key := "telos-proxy-" + strings.Repeat("a", 43)
-	connection := sessionapi.InferenceConnection{ID: "profile", Provider: "provider", BaseURL: "https://models.example/v1", ProxyURL: "http://172.31.255.1:18080", APIKey: key, AuthHeader: true}
+	connection := sessionapi.InferenceConnection{Provider: "provider", BaseURL: "https://models.example/v1", APIKey: key, AuthHeader: true}
 	definition := `{"id":"model","name":"Model","api":"openai-responses","reasoning":true,"input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"contextWindow":128000,"maxTokens":8192}`
 	update := func(generation int, connection sessionapi.InferenceConnection, definition string) (*sessionapi.SessionSpecUpdateResponse, error) {
 		return store.UpdateSpec("parent", sessionapi.SessionSpecUpdateRequest{SpecMarkdown: markdown, Inference: &sessionapi.InferenceSettings{
@@ -99,7 +100,7 @@ func TestSpecUpdateStoresInferenceConnectionWithoutEchoingKey(t *testing.T) {
 		t.Fatalf("response echoed the connection key: %s", data)
 	}
 	next := connection
-	next.ID, next.APIKey = "next", "telos-proxy-"+strings.Repeat("b", 43)
+	next.APIKey = "telos-proxy-" + strings.Repeat("b", 43)
 	if _, err := update(2, next, definition); err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +120,7 @@ func TestSpecUpdateStoresInferenceConnectionWithoutEchoingKey(t *testing.T) {
 		model string
 		want  *sessionapi.InferenceConnection
 	}{{"", &next}, {"provider/other", &next}, {"other/model", nil}} {
-		req := store.applyCreateDefaults(sessionapi.SessionCreateRequest{ParentSessionID: &parent.Session.SessionID, Model: child.model})
+		req := store.inheritParentInference(sessionapi.SessionCreateRequest{ParentSessionID: &parent.Session.SessionID, Model: child.model})
 		if (req.InferenceConnection == nil) != (child.want == nil) || (child.want != nil && *req.InferenceConnection != *child.want) {
 			t.Fatalf("child %q connection = %+v", child.model, req.InferenceConnection)
 		}
@@ -133,7 +134,6 @@ func TestSpecUpdateStoresInferenceConnectionWithoutEchoingKey(t *testing.T) {
 	}
 	for name, invalid := range map[string]func(*sessionapi.InferenceConnection){
 		"http base":         func(c *sessionapi.InferenceConnection) { c.BaseURL = "http://models.example/v1" },
-		"other proxy":       func(c *sessionapi.InferenceConnection) { c.ProxyURL = "http://127.0.0.1:18080" },
 		"real key":          func(c *sessionapi.InferenceConnection) { c.APIKey = "sk-real-secret" },
 		"other provider":    func(c *sessionapi.InferenceConnection) { c.Provider = "other" },
 		"forged codex auth": func(c *sessionapi.InferenceConnection) { c.APIKey = "telos-proxy.e30." + strings.Repeat("c", 43) },
@@ -173,7 +173,7 @@ func TestChildSessionsInheritParentInference(t *testing.T) {
 	if err != nil || m.Config.Model != "provider/new" || m.Config.Thinking != "max" || m.Config.InferenceGeneration != 1 || compactJSON(m.InferenceModelDefinition) != definition {
 		t.Fatalf("child did not inherit settings: %+v %s %v", m.Config, m.InferenceModelDefinition, err)
 	}
-	explicit := store.applyCreateDefaults(sessionapi.SessionCreateRequest{ParentSessionID: &parent.Session.SessionID, Model: "provider/explicit", Thinking: "low"})
+	explicit := store.inheritParentInference(sessionapi.SessionCreateRequest{ParentSessionID: &parent.Session.SessionID, Model: "provider/explicit", Thinking: "low"})
 	if explicit.Model != "provider/explicit" || explicit.Thinking != "low" || len(explicit.ModelDefinition) != 0 {
 		t.Fatalf("explicit child settings changed: %+v", explicit)
 	}
@@ -224,7 +224,7 @@ func (s *recordingSubstrate) Stop(session *sessionapi.Session) error {
 func TestControllerStopPersistsAfterWorkerReleasesOwnership(t *testing.T) {
 	base := sessionapi.NewFileStore(t.TempDir(), sessionapi.RuntimeCloud)
 	substrate := &recordingSubstrate{}
-	store := newControllerReconciler(base, substrate, nil, cloudControllerDefaults())
+	store := newControllerReconciler(base, substrate, nil, testControllerDefaults(t))
 	markdown := "---\nversion: 0.1.0\nname: postgres\nplatform: cloud\n---\n# Postgres\n"
 	session, err := store.Create(sessionapi.SessionCreateRequest{SpecMarkdown: &markdown})
 	if err != nil {
@@ -279,7 +279,7 @@ func TestControllerStopPersistsAfterWorkerReleasesOwnership(t *testing.T) {
 func TestControllerReconcilerAppliesAndStopsWorkers(t *testing.T) {
 	base := sessionapi.NewFileStore(t.TempDir(), sessionapi.RuntimeCloud)
 	substrate := &recordingSubstrate{}
-	store := newControllerReconciler(base, substrate, nil, cloudControllerDefaults())
+	store := newControllerReconciler(base, substrate, nil, testControllerDefaults(t))
 	markdown := "---\nversion: 0.1.0\nname: postgres\nplatform: cloud\n---\n# Postgres\n"
 
 	session, err := store.Create(sessionapi.SessionCreateRequest{SpecMarkdown: &markdown})
@@ -316,10 +316,55 @@ func TestControllerReconcilerAppliesAndStopsWorkers(t *testing.T) {
 	}
 }
 
-func TestControllerReconcilerDefaultsSpecPutCreatedSessions(t *testing.T) {
+func TestControllerRequiresModelOnlyWhenCreatingSession(t *testing.T) {
+	t.Setenv("TELOS_CLOUD_DEFAULT_MODEL", " ")
 	base := sessionapi.NewFileStore(t.TempDir(), sessionapi.RuntimeCloud)
 	substrate := &recordingSubstrate{}
 	store := newControllerReconciler(base, substrate, nil, cloudControllerDefaults())
+	spec := "---\nversion: 0.1.0\nname: demo\n---\n# Demo\n"
+	update := sessionapi.SessionSpecUpdateRequest{SpecMarkdown: spec}
+	if _, err := store.Create(sessionapi.SessionCreateRequest{SpecMarkdown: &spec}); !errors.Is(err, sessionapi.ErrInvalidSession) {
+		t.Fatalf("create without model: %v", err)
+	}
+	if _, err := store.UpdateSpec("demo", update); !errors.Is(err, sessionapi.ErrInvalidSession) {
+		t.Fatalf("create by PUT without model: %v", err)
+	}
+	if sessions, err := store.List(); err != nil || len(sessions) != 0 || len(substrate.applies) != 0 {
+		t.Fatalf("unexpected sessions or workers: %v, %v, %v", sessions, substrate.applies, err)
+	}
+	if _, err := store.Create(sessionapi.SessionCreateRequest{SpecMarkdown: &spec, Model: "provider/model"}); err != nil {
+		t.Fatal(err)
+	}
+	update.SpecMarkdown = strings.Replace(spec, "0.1.0", "0.1.1", 1)
+	updated, err := store.UpdateSpec("demo", update)
+	if err != nil || updated.Session.Config["model"] != "provider/model" {
+		t.Fatalf("update with saved model: %+v, %v", updated, err)
+	}
+}
+
+func TestControllerRejectsMalformedModelsBeforeStartingWorkers(t *testing.T) {
+	spec := "---\nversion: 0.1.0\nname: demo\n---\n# Demo\n"
+	base := sessionapi.NewFileStore(t.TempDir(), sessionapi.RuntimeCloud)
+	substrate := &recordingSubstrate{}
+	store := newControllerReconciler(base, substrate, nil, controllerDefaults{Model: "missing-provider"})
+	for _, model := range []string{"", "bare", "/model", "provider/", "p/m\tn", "p/" + strings.Repeat("m", 511)} {
+		_, err := store.Create(sessionapi.SessionCreateRequest{SpecMarkdown: &spec, Model: model})
+		if !errors.Is(err, sessionapi.ErrInvalidSession) {
+			t.Fatalf("create with model %q: %v", model, err)
+		}
+	}
+	if _, err := store.UpdateSpec("demo", sessionapi.SessionSpecUpdateRequest{SpecMarkdown: spec}); !errors.Is(err, sessionapi.ErrInvalidSession) {
+		t.Fatalf("create by PUT with malformed default: %v", err)
+	}
+	if entries, err := os.ReadDir(base.Root); err != nil || len(entries) != 0 || len(substrate.applies) != 0 {
+		t.Fatalf("rejected model left session state or started a worker: %v, %v, %v", entries, substrate.applies, err)
+	}
+}
+
+func TestControllerReconcilerDefaultsSpecPutCreatedSessions(t *testing.T) {
+	base := sessionapi.NewFileStore(t.TempDir(), sessionapi.RuntimeCloud)
+	substrate := &recordingSubstrate{}
+	store := newControllerReconciler(base, substrate, nil, testControllerDefaults(t))
 	markdown := "---\nversion: 0.1.0\nname: postgres\nplatform: cloud\n---\n# Postgres\n"
 
 	response, err := store.UpdateSpec("postgres", sessionapi.SessionSpecUpdateRequest{SpecMarkdown: markdown})
@@ -344,7 +389,7 @@ func TestControllerReconcilerDefaultsSpecPutCreatedSessions(t *testing.T) {
 func TestControllerReconcilerWakesExistingWorkerForUnchangedSpecPut(t *testing.T) {
 	base := sessionapi.NewFileStore(t.TempDir(), sessionapi.RuntimeCloud)
 	substrate := &recordingSubstrate{}
-	store := newControllerReconciler(base, substrate, nil, cloudControllerDefaults())
+	store := newControllerReconciler(base, substrate, nil, testControllerDefaults(t))
 	markdown := "---\nversion: 0.1.0\nname: postgres\nplatform: cloud\n---\n# Postgres\n"
 
 	session, err := store.Create(sessionapi.SessionCreateRequest{SpecMarkdown: &markdown})
@@ -387,7 +432,7 @@ func TestControllerReconcilerMaterializesPackageDigestUpdates(t *testing.T) {
 	t.Setenv("TELOS_PACKAGE_BUNDLE_BASE_URL", server.URL)
 	materializer := newApplyPackageMaterializer(base.PackageRoot, "runtime-token")
 	materializer.client = server.Client()
-	store := newControllerReconciler(base, substrate, materializer, cloudControllerDefaults())
+	store := newControllerReconciler(base, substrate, materializer, testControllerDefaults(t))
 	markdown := "---\nversion: 0.1.0\nname: postgres\nplatform: cloud\n---\n# Postgres\n"
 
 	if _, err := store.Create(sessionapi.SessionCreateRequest{SpecMarkdown: &markdown}); err != nil {
@@ -433,7 +478,7 @@ func TestControllerReconcilerRestartsPackageDigestUpdateWhenWorkerIsNotRunning(t
 	t.Setenv("TELOS_PACKAGE_BUNDLE_BASE_URL", server.URL)
 	materializer := newApplyPackageMaterializer(base.PackageRoot, "runtime-token")
 	materializer.client = server.Client()
-	store := newControllerReconciler(base, substrate, materializer, cloudControllerDefaults())
+	store := newControllerReconciler(base, substrate, materializer, testControllerDefaults(t))
 	markdown := "---\nversion: 0.1.0\nname: postgres\nplatform: cloud\n---\n# Postgres\n"
 	if _, err := store.Create(sessionapi.SessionCreateRequest{SpecMarkdown: &markdown}); err != nil {
 		t.Fatal(err)
@@ -454,7 +499,7 @@ func TestControllerReconcilerRestartsPackageDigestUpdateWhenWorkerIsNotRunning(t
 func TestControllerReconcilerProjectsSpecUpdates(t *testing.T) {
 	base := sessionapi.NewFileStore(t.TempDir(), sessionapi.RuntimeCloud)
 	substrate := &recordingSubstrate{}
-	store := newControllerReconciler(base, substrate, nil, cloudControllerDefaults())
+	store := newControllerReconciler(base, substrate, nil, testControllerDefaults(t))
 	markdown := "---\nversion: 0.1.0\nname: postgres\nplatform: cloud\n---\n# Postgres\n"
 	session, err := store.Create(sessionapi.SessionCreateRequest{SpecMarkdown: &markdown})
 	if err != nil {
@@ -502,7 +547,7 @@ func TestControllerReconcilerProjectsSpecUpdates(t *testing.T) {
 func TestControllerReconcilerRemovesSessionWhenWorkerApplyFails(t *testing.T) {
 	base := sessionapi.NewFileStore(t.TempDir(), sessionapi.RuntimeCloud)
 	substrate := &recordingSubstrate{applyErr: errors.New("worker launch failed")}
-	store := newControllerReconciler(base, substrate, nil, cloudControllerDefaults())
+	store := newControllerReconciler(base, substrate, nil, testControllerDefaults(t))
 	markdown := "---\nversion: 0.1.0\nname: postgres\nplatform: cloud\n---\n# Postgres\n"
 
 	_, err := store.Create(sessionapi.SessionCreateRequest{SpecMarkdown: &markdown})
@@ -524,7 +569,7 @@ func TestControllerReconcilerRemovesSessionWhenWorkerApplyFails(t *testing.T) {
 func TestControllerReconcilerPersistsStopIntentWhenWorkerStopFails(t *testing.T) {
 	base := sessionapi.NewFileStore(t.TempDir(), sessionapi.RuntimeCloud)
 	substrate := &recordingSubstrate{stopErr: errors.New("worker stop failed")}
-	store := newControllerReconciler(base, substrate, nil, cloudControllerDefaults())
+	store := newControllerReconciler(base, substrate, nil, testControllerDefaults(t))
 	markdown := "---\nversion: 0.1.0\nname: postgres\nplatform: cloud\n---\n# Postgres\n"
 
 	session, err := store.Create(sessionapi.SessionCreateRequest{SpecMarkdown: &markdown})
@@ -554,7 +599,7 @@ func TestControllerReconcilerPersistsStopIntentWhenWorkerStopFails(t *testing.T)
 func TestStoppedFailedControllerIsNotResupervised(t *testing.T) {
 	base := sessionapi.NewFileStore(t.TempDir(), sessionapi.RuntimeCloud)
 	substrate := &recordingSubstrate{}
-	store := newControllerReconciler(base, substrate, nil, cloudControllerDefaults())
+	store := newControllerReconciler(base, substrate, nil, testControllerDefaults(t))
 	markdown := "---\nversion: 0.1.0\nname: postgres\nplatform: cloud\n---\n# Postgres\n"
 
 	session, err := store.Create(sessionapi.SessionCreateRequest{SpecMarkdown: &markdown})
@@ -589,13 +634,20 @@ func TestStoppedFailedControllerIsNotResupervised(t *testing.T) {
 	}
 }
 
+func testControllerDefaults(t *testing.T) controllerDefaults {
+	t.Helper()
+	t.Setenv("TELOS_CLOUD_DEFAULT_MODEL", "test/model")
+	t.Setenv("TELOS_CLOUD_DEFAULT_THINKING", "")
+	return cloudControllerDefaults()
+}
+
 func assertManagedSessionDefaults(t *testing.T, session *sessionapi.Session) {
 	t.Helper()
-	if got, _ := session.Config["model"].(string); got != fallbackCloudSessionModel {
-		t.Fatalf("model = %q want %q", got, fallbackCloudSessionModel)
+	if got, _ := session.Config["model"].(string); got != "test/model" {
+		t.Fatalf("model = %q want %q", got, "test/model")
 	}
-	if got, _ := session.Config["thinking"].(string); got != defaultCloudSessionThinking {
-		t.Fatalf("thinking = %q want %q", got, defaultCloudSessionThinking)
+	if got := session.Config["thinking"]; got != "medium" {
+		t.Fatalf("thinking = %v, want medium", got)
 	}
 	if _, ok := session.Config["agent_timeout_sec"]; ok {
 		t.Fatalf("agent_timeout_sec should not default for controllers: %v", session.Config["agent_timeout_sec"])

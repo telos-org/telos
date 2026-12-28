@@ -55,8 +55,8 @@ Apply changes:
 		dryRun = fs.Bool("dry-run", false, "Preview a spec or package without publishing or changing a Goal")
 		includeDiff = fs.Bool("diff", false, "Show spec and skill file diffs during deployment. Add --dry-run to preview only.")
 	}
-	modelHelp := "PROVIDER/MODEL_ID, for example openai-codex/gpt-5.5 (default $TELOS_MODEL)"
-	thinkingHelp := "Thinking effort: low, medium, high, or xhigh (default $TELOS_THINKING, then high)"
+	modelHelp := "PROVIDER/MODEL_ID (required for local runs unless $TELOS_MODEL is set)"
+	thinkingHelp := "Thinking effort: low, medium, high, or xhigh (default $TELOS_THINKING, then " + sessionapi.DefaultThinking + ")"
 	if command == "apply" {
 		modelHelp = "telos/default, telos/max, or NAME/MODEL_ID for a saved API key or subscription (default for a new Goal: $TELOS_MODEL, then the workspace default)"
 		thinkingHelp = "Thinking effort: low, medium, high, or xhigh, or any level the model supports when updating (default for a new Goal: $TELOS_THINKING, then the workspace default)"
@@ -134,6 +134,8 @@ Apply changes:
 		// environment may hold the model the worker started with.
 		if !flagNameSet(fs, "model") {
 			runtimeConfig.Model = ""
+		} else if _, _, err := sessionapi.ParseModel(runtimeConfig.Model); err != nil {
+			exitUsage("Invalid --model %q. Use PROVIDER/MODEL_ID (up to %d bytes) or omit --model to inherit the parent's model.", runtimeConfig.Model, sessionapi.MaxModelBytes)
 		}
 		if !flagNameSet(fs, "thinking") {
 			runtimeConfig.Thinking = ""
@@ -175,11 +177,6 @@ Apply changes:
 		fmt.Fprintf(os.Stderr, "error: %v\n", specFileNotFound(specArg))
 		os.Exit(1)
 	}
-	if err := prepareRegistrySkills(specPath); err != nil {
-		fmt.Fprintf(os.Stderr, "error: %v\n", err)
-		os.Exit(1)
-	}
-
 	cfg, err := resolveLocalRunConfigFromFlags(
 		fs,
 		*workspace,
@@ -194,6 +191,10 @@ Apply changes:
 	cfg.Until = untilConfig.ReviewCycles
 	cfg.UntilSeconds = untilConfig.Seconds
 
+	if err := prepareRegistrySkills(specPath); err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		os.Exit(1)
+	}
 	session, err := cli.SubmitLocalSession(specPath, cfg)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)

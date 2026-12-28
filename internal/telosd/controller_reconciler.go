@@ -1,6 +1,7 @@
 package telosd
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -33,7 +34,6 @@ type controllerReconciler struct {
 	*sessionapi.FileStore
 	substrate    sessionSubstrate
 	materializer packageMaterializer
-	defaults     controllerDefaults
 }
 
 func newControllerReconciler(
@@ -42,6 +42,7 @@ func newControllerReconciler(
 	materializer packageMaterializer,
 	defaults controllerDefaults,
 ) *controllerReconciler {
+	base.ResolveWorkerSettings = defaults.apply
 	if base.OnSpecUpdate == nil {
 		base.OnSpecUpdate = sessionupdate.ProjectSpecUpdate
 	}
@@ -52,12 +53,11 @@ func newControllerReconciler(
 		FileStore:    base,
 		substrate:    substrate,
 		materializer: materializer,
-		defaults:     defaults,
 	}
 }
 
 func (s *controllerReconciler) Create(req sessionapi.SessionCreateRequest) (*sessionapi.Session, error) {
-	req = s.applyCreateDefaults(req)
+	req = s.inheritParentInference(req)
 	if err := s.materializeCreatePackage(&req); err != nil {
 		return nil, err
 	}
@@ -77,7 +77,6 @@ func (s *controllerReconciler) Create(req sessionapi.SessionCreateRequest) (*ses
 }
 
 func (s *controllerReconciler) UpdateSpec(name string, req sessionapi.SessionSpecUpdateRequest) (*sessionapi.SessionSpecUpdateResponse, error) {
-	req = s.applySpecUpdateDefaults(req)
 	if err := s.materializeUpdatePackage(&req); err != nil {
 		return nil, err
 	}
@@ -228,7 +227,7 @@ func (s *controllerReconciler) Stop(id string) (*sessionapi.Session, error) {
 	return s.FileStore.Get(id)
 }
 
-func (s *controllerReconciler) applyCreateDefaults(req sessionapi.SessionCreateRequest) sessionapi.SessionCreateRequest {
+func (s *controllerReconciler) inheritParentInference(req sessionapi.SessionCreateRequest) sessionapi.SessionCreateRequest {
 	if parent := req.ParentSessionID; parent != nil && filepath.IsLocal(*parent) && filepath.Base(*parent) == *parent {
 		if m, err := sessionapi.ReadManifest(filepath.Join(s.Root, *parent, "session.json")); err == nil {
 			if req.Model == "" {
@@ -246,35 +245,24 @@ func (s *controllerReconciler) applyCreateDefaults(req sessionapi.SessionCreateR
 			req.InferenceGeneration = m.Config.InferenceGeneration
 		}
 	}
-	if strings.TrimSpace(req.Model) == "" {
-		req.Model = s.defaults.Model
-	}
-	if req.ParentSessionID != nil {
-		return req
-	}
-	if req.SessionKind != nil && *req.SessionKind == sessionapi.KindTask {
-		return req
-	}
-	if strings.TrimSpace(req.Thinking) == "" {
-		req.Thinking = s.defaults.Thinking
-	}
-	if req.AgentTimeoutSec == nil && s.defaults.AgentTimeoutSec != nil {
-		req.AgentTimeoutSec = s.defaults.AgentTimeoutSec
-	}
 	return req
 }
 
-func (s *controllerReconciler) applySpecUpdateDefaults(req sessionapi.SessionSpecUpdateRequest) sessionapi.SessionSpecUpdateRequest {
-	if strings.TrimSpace(req.Model) == "" {
-		req.Model = s.defaults.Model
+func (d controllerDefaults) apply(kind sessionapi.SessionKind, req *sessionapi.SessionCreateRequest) error {
+	req.Model = cmp.Or(req.Model, d.Model)
+	if req.Model == "" {
+		return fmt.Errorf("supply a model or set TELOS_CLOUD_DEFAULT_MODEL: %w", sessionapi.ErrInvalidSession)
+	}
+	if kind != sessionapi.KindController {
+		return nil
 	}
 	if strings.TrimSpace(req.Thinking) == "" {
-		req.Thinking = s.defaults.Thinking
+		req.Thinking = d.Thinking
 	}
-	if req.AgentTimeoutSec == nil && s.defaults.AgentTimeoutSec != nil {
-		req.AgentTimeoutSec = s.defaults.AgentTimeoutSec
+	if req.AgentTimeoutSec == nil {
+		req.AgentTimeoutSec = d.AgentTimeoutSec
 	}
-	return req
+	return nil
 }
 
 func removeSessionDir(session *sessionapi.Session) {

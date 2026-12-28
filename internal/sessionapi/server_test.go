@@ -37,7 +37,7 @@ func TestCreateSession(t *testing.T) {
 
 	body := `{
 		"spec_markdown": "---\nversion: 0.1.0\nname: my-task\nplatform: local\n---\n# My Task\n",
-		"model": "claude-opus-4-6",
+		"model": "anthropic/claude-opus-4-6",
 		"thinking": "medium",
 		"max_cost_usd": 10.0
 	}`
@@ -71,7 +71,7 @@ func TestCreateSession(t *testing.T) {
 	}
 
 	// Config should reflect the request parameters.
-	assertConfigStr(t, session.Config, "model", "claude-opus-4-6")
+	assertConfigStr(t, session.Config, "model", "anthropic/claude-opus-4-6")
 	assertConfigStr(t, session.Config, "thinking", "medium")
 	assertConfigFloat(t, session.Config, "max_cost_usd", 10.0)
 
@@ -736,6 +736,35 @@ func TestCreateSessionRejectsOversizedBody(t *testing.T) {
 }
 
 // --------- PUT /api/sessions/{name}/spec ---------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+func TestApplySessionSpecInferenceConnection(t *testing.T) {
+	mux := http.NewServeMux()
+	store := sessionapi.NewFileStore(t.TempDir(), sessionapi.RuntimeCloud)
+	sessionapi.RegisterRoutes(mux, store, sessionapi.AllowAllAuthorizer{}, sessionapi.RuntimeIdentity{})
+	const body = `{
+		"spec_markdown":"---\nversion: 0.1.0\nname: demo\nplatform: cloud\n---\n# Demo\n",
+		"inference":{
+			"generation":1,"model":"openai/probe","thinking":"medium",
+			"model_definition":{"id":"probe","name":"Probe","api":"openai-responses","reasoning":false,"input":["text"],"cost":{},"contextWindow":128000,"maxTokens":4096},
+			"connection":{"provider":"openai","base_url":"https://models.test/v1","api_key":"telos-proxy-%s"%s}
+		}
+	}`
+	for _, tc := range []struct {
+		extra string
+		want  int
+	}{
+		{`,"proxy_url":"http://proxy.test"`, http.StatusBadRequest},
+		{`,"id":"cloud-credential"`, http.StatusBadRequest},
+		{"", http.StatusOK},
+	} {
+		payload := fmt.Sprintf(body, strings.Repeat("x", 43), tc.extra)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(http.MethodPut, "/api/sessions/demo/spec", strings.NewReader(payload)))
+		if w.Code != tc.want {
+			t.Errorf("extra fields %q: got %d, want %d: %s", tc.extra, w.Code, tc.want, w.Body)
+		}
+	}
+}
 
 func TestApplySessionSpecUpdatesExistingRoot(t *testing.T) {
 	srv, store := newTestServer(t)
@@ -1495,7 +1524,7 @@ func TestGetSession(t *testing.T) {
 	srv, _ := newTestServer(t)
 	defer srv.Close()
 
-	created := createSession(t, srv.URL, createSessionBodyWithConfig(t, "x", "m", "high"))
+	created := createSession(t, srv.URL, createSessionBodyWithConfig(t, "x", "provider/m", "high"))
 
 	resp, err := http.Get(srv.URL + "/api/sessions/" + created.SessionID)
 	if err != nil {

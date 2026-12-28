@@ -18,19 +18,12 @@ type cloudBootstrapSession struct {
 	PackageDigest  string `json:"package_digest"`
 }
 
-const (
-	fallbackCloudSessionModel   = "sail-research/zai-org/GLM-5.2-FP8"
-	defaultCloudSessionThinking = "medium"
-	cloudAgentTimeoutEnvVar     = "TELOS_AGENT_TIMEOUT_SEC"
-)
+const cloudAgentTimeoutEnvVar = "TELOS_AGENT_TIMEOUT_SEC"
 
 type sessionBootstrapReconciler struct {
-	packageRoot     string
-	materializer    *applyPackageMaterializer
-	model           string
-	thinking        string
-	agentTimeoutSec *int
-	store           sessionapi.Store
+	packageRoot  string
+	materializer *applyPackageMaterializer
+	store        sessionapi.Store
 }
 
 func startSessionBootstrapReconciler(
@@ -46,12 +39,9 @@ func startSessionBootstrapReconciler(
 		return
 	}
 	r := sessionBootstrapReconciler{
-		packageRoot:     strings.TrimSpace(os.Getenv("TELOS_PACKAGE_ROOT")),
-		materializer:    materializer,
-		model:           cloudSessionModel(),
-		thinking:        cloudSessionThinking(),
-		agentTimeoutSec: cloudAgentTimeoutSec(),
-		store:           store,
+		packageRoot:  strings.TrimSpace(os.Getenv("TELOS_PACKAGE_ROOT")),
+		materializer: materializer,
+		store:        store,
 	}
 	if r.packageRoot == "" {
 		return
@@ -108,23 +98,12 @@ func (r sessionBootstrapReconciler) reconcile(sessions []cloudBootstrapSession) 
 			return err
 		}
 		kind := sessionapi.KindController
-		model := strings.TrimSpace(r.model)
-		if model == "" {
-			model = cloudSessionModel()
-		}
-		thinking := strings.TrimSpace(r.thinking)
-		if thinking == "" {
-			thinking = cloudSessionThinking()
-		}
 		if _, err := r.store.Create(sessionapi.SessionCreateRequest{
 			PackagePath:      packagePath,
 			PackageDigest:    digest,
 			CloudSessionID:   strings.TrimSpace(session.CloudSessionID),
 			CloudSessionName: name,
 			SessionKind:      &kind,
-			Model:            model,
-			Thinking:         thinking,
-			AgentTimeoutSec:  r.agentTimeoutSec,
 		}); err != nil {
 			return fmt.Errorf("create session %s from package %s: %w", name, digest, err)
 		}
@@ -157,28 +136,14 @@ func (r sessionBootstrapReconciler) packagePathForDigest(digest string) (string,
 	return packagePath, nil
 }
 
-func cloudSessionModel() string {
-	if model := strings.TrimSpace(os.Getenv("TELOS_CLOUD_DEFAULT_MODEL")); model != "" {
-		return model
-	}
-	return fallbackCloudSessionModel
-}
-
-func cloudSessionThinking() string {
-	if thinking := strings.TrimSpace(os.Getenv("TELOS_CLOUD_DEFAULT_THINKING")); thinking != "" {
-		return thinking
-	}
-	return defaultCloudSessionThinking
-}
-
 func cloudAgentTimeoutSec() *int {
 	return envOptionalNonNegativeInt(cloudAgentTimeoutEnvVar)
 }
 
 func cloudControllerDefaults() controllerDefaults {
 	return controllerDefaults{
-		Model:           cloudSessionModel(),
-		Thinking:        cloudSessionThinking(),
+		Model:           strings.TrimSpace(os.Getenv("TELOS_CLOUD_DEFAULT_MODEL")),
+		Thinking:        strings.TrimSpace(os.Getenv("TELOS_CLOUD_DEFAULT_THINKING")),
 		AgentTimeoutSec: cloudAgentTimeoutSec(),
 	}
 }

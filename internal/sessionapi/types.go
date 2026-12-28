@@ -84,6 +84,9 @@ func (k *SessionKind) UnmarshalJSON(data []byte) error {
 
 // --------- Request types ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
+// DefaultThinking applies when a session has no explicit or inherited effort.
+const DefaultThinking = "medium"
+
 // SessionCreateRequest is the body of POST /api/sessions.
 type SessionCreateRequest struct {
 	SpecMarkdown        *string              `json:"spec_markdown,omitempty"`
@@ -106,14 +109,11 @@ type SessionCreateRequest struct {
 
 // SessionSpecUpdateRequest is the body of PUT /api/sessions/{name}/spec.
 type SessionSpecUpdateRequest struct {
-	SpecMarkdown    string             `json:"spec_markdown,omitempty"`
-	PackageDigest   string             `json:"package_digest,omitempty"`
-	Inference       *InferenceSettings `json:"inference,omitempty"`
-	PackagePath     string             `json:"-"`
-	Model           string             `json:"-"`
-	Thinking        string             `json:"-"`
-	MaxCostUSD      *float64           `json:"-"`
-	AgentTimeoutSec *int               `json:"-"`
+	SpecMarkdown  string             `json:"spec_markdown,omitempty"`
+	PackageDigest string             `json:"package_digest,omitempty"`
+	Inference     *InferenceSettings `json:"inference,omitempty"`
+	PackagePath   string             `json:"-"`
+	MaxCostUSD    *float64           `json:"-"`
 }
 
 // InferenceSettings replace a root session's model, thinking, model definition,
@@ -127,30 +127,41 @@ type InferenceSettings struct {
 	Connection      *InferenceConnection `json:"connection,omitempty"`
 }
 
-// InferenceConnection routes one provider through the deployment credential
-// proxy. APIKey is a proxy placeholder, never the upstream credential, and is
-// registered inside each Pi process rather than in shared Pi configuration.
+// InferenceConnection gives Pi a provider endpoint and a credential placeholder.
+// The deployment handles routing and substitutes the upstream credential.
 type InferenceConnection struct {
-	ID         string `json:"id"`
 	Provider   string `json:"provider"`
 	BaseURL    string `json:"base_url"`
-	ProxyURL   string `json:"proxy_url"`
 	APIKey     string `json:"api_key,omitempty"`
 	AuthHeader bool   `json:"auth_header,omitempty"`
 }
 
 var modelDefinitionFields = map[string]bool{"id": true, "name": true, "api": true, "reasoning": true, "thinkingLevelMap": true, "input": true, "cost": true, "contextWindow": true, "maxTokens": true, "samplingParams": true, "compat": true}
 
+// MaxModelBytes limits the full provider/model identifier.
+const MaxModelBytes = 512
+
+// ParseModel splits only the first slash. Pi resolves the remaining ID in its catalog.
+func ParseModel(model string) (string, string, error) {
+	provider, id, _ := strings.Cut(model, "/")
+	if provider == "" || id == "" || len(model) > MaxModelBytes || strings.ContainsAny(model, " \t\r\n\x00") {
+		return "", "", fmt.Errorf("inference model must use <provider>/<model-id> with no whitespace or NUL and at most %d bytes: %w", MaxModelBytes, ErrInvalidSession)
+	}
+	return provider, id, nil
+}
+
 func (s *InferenceSettings) Validate() error {
 	if string(s.ModelDefinition) == "null" {
 		s.ModelDefinition = nil
 	}
-	provider, modelID, ok := strings.Cut(s.Model, "/")
-	switch {
-	case s.Generation <= 0:
+	if s.Generation <= 0 {
 		return fmt.Errorf("inference generation must be positive: %w", ErrInvalidSession)
-	case !ok || provider == "" || modelID == "" || len(s.Model) > 512 || strings.ContainsAny(s.Model, " \t\r\n\x00"):
-		return fmt.Errorf("inference model must use <provider>/<model-id>: %w", ErrInvalidSession)
+	}
+	provider, modelID, err := ParseModel(s.Model)
+	if err != nil {
+		return err
+	}
+	switch {
 	case s.Thinking == "" || len(s.Thinking) > 32 || strings.ContainsAny(s.Thinking, " \t\r\n\x00"):
 		return fmt.Errorf("inference thinking must be a non-empty level: %w", ErrInvalidSession)
 	case len(s.ModelDefinition) == 0 && s.Connection != nil:
@@ -184,27 +195,21 @@ func (s *InferenceSettings) Validate() error {
 	return s.Connection.Validate(provider)
 }
 
-const (
-	inferenceCredentialProxy = "http://172.31.255.1:18080"
-	openAIAuthClaim          = "https://api.openai.com/auth"
-)
+const openAIAuthClaim = "https://api.openai.com/auth"
 
 var (
-	inferenceIdentifier      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
+	inferenceProvider        = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
 	inferenceProxyValue      = regexp.MustCompile(`^telos-proxy-[A-Za-z0-9_-]{43}$`)
 	inferenceCodexProxyValue = regexp.MustCompile(`^telos-proxy\.([A-Za-z0-9_-]{1,1000})\.[A-Za-z0-9_-]{43}$`)
 )
 
 func (c *InferenceConnection) Validate(provider string) error {
-	if !inferenceIdentifier.MatchString(c.ID) || !inferenceIdentifier.MatchString(c.Provider) || c.Provider != provider {
-		return fmt.Errorf("inference connection id and provider must match the model: %w", ErrInvalidSession)
+	if !inferenceProvider.MatchString(c.Provider) || c.Provider != provider {
+		return fmt.Errorf("inference connection provider must match the model: %w", ErrInvalidSession)
 	}
 	u, err := url.Parse(c.BaseURL)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || len(c.BaseURL) > 2048 || strings.ContainsAny(c.BaseURL, " \t\r\n\\$") {
 		return fmt.Errorf("inference connection base_url must be an HTTPS endpoint: %w", ErrInvalidSession)
-	}
-	if c.ProxyURL != inferenceCredentialProxy {
-		return fmt.Errorf("inference connection proxy_url must name the deployment credential proxy: %w", ErrInvalidSession)
 	}
 	key := c.APIKey
 	if provider == "anthropic" {

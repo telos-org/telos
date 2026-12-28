@@ -307,6 +307,9 @@ func ManifestFromInitial(input InitialManifest) Manifest {
 	if input.Runtime == "" {
 		input.Runtime = RuntimeLocal
 	}
+	if input.Config.Thinking == "" {
+		input.Config.Thinking = DefaultThinking
+	}
 	if input.Provenance == nil {
 		input.Provenance = map[string]any{}
 	}

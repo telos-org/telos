@@ -95,6 +95,10 @@ mode: cloud
 token_file: `+tokenPath+`
 worker:
   substrate: legacy
+runtime:
+  artifact_base_url: https://example.invalid/releases
+  artifact_version: legacy
+  mount_path: /legacy
 legacy_worker:
   image: registry/telos-agent@sha256:abc123
   pull_secret: registry-pull

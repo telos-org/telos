@@ -277,7 +277,7 @@ func TestCreateLocalSession(t *testing.T) {
 
 	session, err := CreateLocalSession(specPath, LocalRunConfig{
 		Model:    "test-model",
-		Thinking: "medium",
+		Thinking: "high",
 	})
 	if err != nil {
 		t.Fatalf("CreateLocalSession: %v", err)
@@ -316,6 +316,9 @@ func TestCreateLocalSession(t *testing.T) {
 	if cfg["model"] != "test-model" {
 		t.Errorf("manifest model: got %v", cfg["model"])
 	}
+	if cfg["thinking"] != "high" {
+		t.Errorf("manifest thinking: got %v", cfg["thinking"])
+	}
 
 	// Verify spec was copied
 	specDir := filepath.Join(session.SessionDir, "specs", "cli-test")
@@ -324,7 +327,7 @@ func TestCreateLocalSession(t *testing.T) {
 	}
 }
 
-func TestCreateLocalSessionUsesDefaultModelAndThinking(t *testing.T) {
+func TestCreateLocalSessionDefaultsOnlyThinking(t *testing.T) {
 	dir := t.TempDir()
 	specPath := writeTestSpec(t, dir)
 
@@ -340,39 +343,26 @@ func TestCreateLocalSessionUsesDefaultModelAndThinking(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if manifest.Config.Model != DefaultLocalModel {
-		t.Fatalf("model: got %q, want %q", manifest.Config.Model, DefaultLocalModel)
+	if manifest.Config.Model != "" {
+		t.Fatalf("unexpected model %q", manifest.Config.Model)
 	}
-	if manifest.Config.Thinking != DefaultLocalThinking {
-		t.Fatalf("thinking: got %q, want %q", manifest.Config.Thinking, DefaultLocalThinking)
+	if manifest.Config.Thinking != "medium" {
+		t.Fatalf("thinking: got %q, want medium", manifest.Config.Thinking)
 	}
 }
 
 func TestValidatePiModel(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	modelsPath := filepath.Join(home, ".pi", "agent", "models.json")
-	if err := os.MkdirAll(filepath.Dir(modelsPath), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	modelsJSON := `{
-  "providers": {
-    "custom": {
-      "models": [{"id": "org/model"}]
-    }
-  }
-}`
-	if err := os.WriteFile(modelsPath, []byte(modelsJSON), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
 	tests := []struct {
 		name    string
 		model   string
 		wantErr string
 	}{
-		{name: "default configured", model: DefaultLocalModel},
-		{name: "custom configured", model: "custom/org/model"},
+		{name: "no model selected", wantErr: "A model is required."},
+		{name: "nested model ID", model: "custom/org/model"},
+		{name: "512 bytes", model: "p/" + strings.Repeat("m", 510)},
+		{name: "513 bytes", model: "p/" + strings.Repeat("m", 511), wantErr: "512"},
+		{name: "space", model: "p/two words", wantErr: "PROVIDER/MODEL_ID"},
+		{name: "null byte", model: "p/m\x00", wantErr: "PROVIDER/MODEL_ID"},
 		{name: "pi built-in provider", model: "openai/gpt-5.1"},
 		{name: "registry may contain additional models", model: "custom/org/extension-model"},
 		{name: "missing provider separator", model: "gpt-5.1", wantErr: `Model "gpt-5.1" isn't in PROVIDER/MODEL_ID form`},
@@ -381,12 +371,12 @@ func TestValidatePiModel(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validatePiModel(tt.model)
+			err := ValidatePiModel(tt.model)
 			if tt.wantErr == "" && err != nil {
-				t.Fatalf("validatePiModel: %v", err)
+				t.Fatalf("ValidatePiModel: %v", err)
 			}
 			if tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
-				t.Fatalf("validatePiModel error: got %v, want substring %q", err, tt.wantErr)
+				t.Fatalf("ValidatePiModel error: got %v, want substring %q", err, tt.wantErr)
 			}
 			if err != nil {
 				for _, want := range []string{"--model", "TELOS_MODEL"} {
@@ -402,8 +392,8 @@ func TestValidatePiModel(t *testing.T) {
 func TestValidatePiModelAllowsBuiltInProviderWithoutConfig(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
-	if err := validatePiModel(DefaultLocalModel); err != nil {
-		t.Fatalf("built-in default should be allowed without models.json: %v", err)
+	if err := ValidatePiModel("openai-codex/gpt-5.5"); err != nil {
+		t.Fatalf("built-in model should be allowed without models.json: %v", err)
 	}
 }
 
@@ -426,12 +416,12 @@ func TestValidatePiModelAllowsBuiltinModelAlongsideCustomCatalog(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := validatePiModel("openai-codex/gpt-5.6-sol"); err != nil {
+	if err := ValidatePiModel("openai-codex/gpt-5.6-sol"); err != nil {
 		t.Fatalf("provider overrides preserve Pi's built-in model catalog: %v", err)
 	}
 }
 
-func TestValidatePiModelMalformedConfigIsNonFatalForNonDefault(t *testing.T) {
+func TestValidatePiModelIgnoresMalformedCatalog(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	modelsPath := filepath.Join(home, ".pi", "agent", "models.json")
@@ -442,8 +432,8 @@ func TestValidatePiModelMalformedConfigIsNonFatalForNonDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := validatePiModel("custom/model"); err != nil {
-		t.Fatalf("malformed models.json should not block a non-default model: %v", err)
+	if err := ValidatePiModel("custom/model"); err != nil {
+		t.Fatalf("malformed models.json should not block an explicit model: %v", err)
 	}
 }
 

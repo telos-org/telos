@@ -36,7 +36,6 @@ go_test(
         "controller_reconciler_test.go",
         "package_materializer_test.go",
         "runtime_identity_test.go",
-        "server_test.go",
         "session_bootstrap_test.go",
         "worker_test.go",
     ],

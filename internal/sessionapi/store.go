@@ -85,9 +85,11 @@ type Store interface {
 // FileStore is a local file-backed Store that writes session manifests under a
 // root directory (typically .telos/sessions).
 type FileStore struct {
-	Root         string
-	PackageRoot  string
-	OnSpecUpdate func(SpecUpdateEvent)
+	Root        string
+	PackageRoot string
+	// ResolveWorkerSettings runs before creating a session via POST or PUT.
+	ResolveWorkerSettings func(SessionKind, *SessionCreateRequest) error
+	OnSpecUpdate          func(SpecUpdateEvent)
 	// OnNote writes a person's note for a root session's agents.
 	OnNote func(NoteEvent) error
 	// BeforeRelease, which tests set, runs once a command's process group
@@ -142,6 +144,16 @@ func (fs *FileStore) createLocked(req SessionCreateRequest) (*Session, error) {
 	}
 	if sessionKind == KindController && (req.Until != nil || req.UntilSeconds != nil) {
 		return nil, fmt.Errorf("controller sessions do not support per-run duration bounds: %w", ErrInvalidSession)
+	}
+	if fs.ResolveWorkerSettings != nil {
+		if err := fs.ResolveWorkerSettings(sessionKind, &req); err != nil {
+			return nil, err
+		}
+	}
+	if req.Model != "" {
+		if _, _, err := ParseModel(req.Model); err != nil {
+			return nil, err
+		}
 	}
 	id, dir, err := fs.createSessionDir(req, sessionKind)
 	if err != nil {
@@ -587,11 +599,8 @@ func (fs *FileStore) createRequestForSpecUpdate(req SessionSpecUpdateRequest, ki
 		packagePath = resolved
 	}
 	createReq := SessionCreateRequest{
-		SessionKind:     kind,
-		Model:           req.Model,
-		Thinking:        req.Thinking,
-		MaxCostUSD:      req.MaxCostUSD,
-		AgentTimeoutSec: req.AgentTimeoutSec,
+		SessionKind: kind,
+		MaxCostUSD:  req.MaxCostUSD,
 	}
 	if in := req.Inference; in != nil {
 		createReq.Model, createReq.Thinking, createReq.InferenceGeneration = in.Model, in.Thinking, in.Generation

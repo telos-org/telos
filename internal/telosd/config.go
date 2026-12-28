@@ -14,13 +14,12 @@ const ConfigKind = "telosd.config.v1"
 // Config configures the telosd server inside a Telos Cloud environment. Local
 // runs start telosd only as a session worker, which needs no config.
 type Config struct {
-	Kind      string        `yaml:"kind"`
-	Root      string        `yaml:"root"`
-	Token     string        `yaml:"token"`
-	TokenFile string        `yaml:"token_file"`
-	Server    ServerConfig  `yaml:"server"`
-	Auth      AuthConfig    `yaml:"auth"`
-	Runtime   RuntimeConfig `yaml:"runtime"`
+	Kind      string       `yaml:"kind"`
+	Root      string       `yaml:"root"`
+	Token     string       `yaml:"token"`
+	TokenFile string       `yaml:"token_file"`
+	Server    ServerConfig `yaml:"server"`
+	Auth      AuthConfig   `yaml:"auth"`
 }
 
 type ServerConfig struct {
@@ -30,12 +29,6 @@ type ServerConfig struct {
 type AuthConfig struct {
 	Token     string `yaml:"token"`
 	TokenFile string `yaml:"token_file"`
-}
-
-type RuntimeConfig struct {
-	ArtifactBaseURL string `yaml:"artifact_base_url"`
-	ArtifactVersion string `yaml:"artifact_version"`
-	MountPath       string `yaml:"mount_path"`
 }
 
 func LoadConfig(path string) (Config, error) {
@@ -68,15 +61,6 @@ func NormalizeConfig(cfg Config) (Config, error) {
 	}
 	if cfg.Server.Listen == "" {
 		cfg.Server.Listen = "0.0.0.0:8000"
-	}
-	if cfg.Runtime.ArtifactBaseURL == "" {
-		cfg.Runtime.ArtifactBaseURL = "https://storage.googleapis.com/telos-runtime-artifacts/releases"
-	}
-	if cfg.Runtime.ArtifactVersion == "" {
-		cfg.Runtime.ArtifactVersion = "latest"
-	}
-	if cfg.Runtime.MountPath == "" {
-		cfg.Runtime.MountPath = "/telos-runtime"
 	}
 	if cfg.Auth.Token == "" {
 		token, err := authTokenFromFile(cfg.Auth.TokenFile)

@@ -14,7 +14,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/telos-org/telos/internal/cli"
 	"github.com/telos-org/telos/internal/cloud"
 	"github.com/telos-org/telos/internal/config"
 	"github.com/telos-org/telos/internal/sessionapi"
@@ -198,7 +197,7 @@ func TestResolveLocalRunConfigUsesEnvironmentDefaults(t *testing.T) {
 	parseFlags(fs, []string{"SPEC.md"})
 
 	t.Setenv("TELOS_WORKSPACE", "/tmp/telos-workspace")
-	t.Setenv("TELOS_MODEL", "claude-test")
+	t.Setenv("TELOS_MODEL", "custom/claude-test")
 	t.Setenv("TELOS_THINKING", "high")
 	t.Setenv("TELOS_MAX_COST_USD", "12.5")
 
@@ -209,7 +208,7 @@ func TestResolveLocalRunConfigUsesEnvironmentDefaults(t *testing.T) {
 	if cfg.Workspace != "/tmp/telos-workspace" {
 		t.Fatalf("workspace: got %q", cfg.Workspace)
 	}
-	if cfg.Model != "claude-test" || cfg.Thinking != "high" {
+	if cfg.Model != "custom/claude-test" || cfg.Thinking != "high" {
 		t.Fatalf("model/thinking: got %q/%q", cfg.Model, cfg.Thinking)
 	}
 	if cfg.MaxCostUSD == nil || *cfg.MaxCostUSD != 12.5 {
@@ -217,18 +216,28 @@ func TestResolveLocalRunConfigUsesEnvironmentDefaults(t *testing.T) {
 	}
 }
 
-func TestResolveLocalRunConfigUsesDefaultThinking(t *testing.T) {
+func TestResolveLocalRunConfigRequiresModel(t *testing.T) {
+	t.Setenv("TELOS_MODEL", "")
+	t.Setenv("TELOS_THINKING", "")
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
+	model := fs.String("model", "", "")
 	fs.String("thinking", "", "")
 	fs.Float64("max-cost-usd", 20.0, "")
-	parseFlags(fs, []string{"SPEC.md"})
 
-	cfg, err := resolveLocalRunConfigFromFlags(fs, "", "", "", 20.0)
+	if _, err := resolveLocalRunConfigFromFlags(fs, "", "", "", 20.0); err == nil || !strings.Contains(err.Error(), "TELOS_MODEL") {
+		t.Fatalf("missing model: %v", err)
+	}
+	t.Setenv("TELOS_MODEL", "other/model")
+	parseFlags(fs, []string{"SPEC.md", "--model", "custom/model"})
+	cfg, err := resolveLocalRunConfigFromFlags(fs, "", *model, "", 20.0)
 	if err != nil {
 		t.Fatalf("resolveLocalRunConfigFromFlags: %v", err)
 	}
-	if cfg.Thinking != cli.DefaultLocalThinking {
-		t.Fatalf("thinking: got %q, want %q", cfg.Thinking, cli.DefaultLocalThinking)
+	if cfg.Model != "custom/model" {
+		t.Fatalf("model: got %q", cfg.Model)
+	}
+	if cfg.Thinking != "" {
+		t.Fatalf("unexpected thinking override %q", cfg.Thinking)
 	}
 }
 
@@ -1598,6 +1607,7 @@ func configureLocalOnlyTest(t *testing.T) {
 }
 
 func TestLocalCostBudgetMustBeFiniteAndPositive(t *testing.T) {
+	t.Setenv("TELOS_MODEL", "custom/model")
 	for _, input := range []string{"NaN", "+Inf", "-Inf", "0", "-1", "1.25"} {
 		for _, source := range []string{"flag", "environment"} {
 			t.Run(source+"/"+input, func(t *testing.T) {
