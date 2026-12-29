@@ -384,24 +384,30 @@ func ReadManifest(path string) (*Manifest, error) {
 }
 
 func WriteManifest(path string, m *Manifest) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
 	data, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		return err
 	}
-	data = append(data, '\n')
+	return commitManifest(path, data)
+}
 
-	// A paused session can be captured or restarted at any subsequent rename.
-	if m.Paused {
-		return writeFileAtomic(path, data, 0o600)
-	}
+func commitManifest(path string, data []byte) error {
+	// Older writers could leave an unfinished session beside the live one.
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+	if err := syscall.Unlink(tmp); err != nil && !os.IsNotExist(err) {
+		return &os.PathError{Op: "unlink", Path: tmp, Err: err}
+	}
+	// A VM can lose power immediately after a resume. Flush the new file
+	// before publishing it and the rename before acknowledging the change.
+	if err := writeFileAtomic(path, append(data, '\n'), 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	dir, err := os.Open(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return dir.Sync()
 }
 
 func MutateManifest(path string, mutate func(*Manifest) error) (*Manifest, error) {
@@ -428,15 +434,7 @@ func BindManifest(path string, bind func(*Manifest) error) error {
 		if err != nil || bytes.Equal(before, after) {
 			return err
 		}
-		if err := writeFileAtomic(path, append(after, '\n'), 0o600); err != nil {
-			return err
-		}
-		dir, err := os.Open(filepath.Dir(path))
-		if err != nil {
-			return err
-		}
-		defer dir.Close()
-		return dir.Sync()
+		return commitManifest(path, after)
 	})
 	return err
 }
