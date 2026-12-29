@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -376,5 +377,60 @@ func TestCloudSessionIDsAcceptGoalAndSessionPrefixes(t *testing.T) {
 		if got := cloudSessionIDRE.MatchString(id); got != want {
 			t.Errorf("cloudSessionIDRE.MatchString(%q) = %v, want %v", id, got, want)
 		}
+	}
+}
+
+func TestResumePreservesThePausedManifestInode(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "session.json")
+	initial := ManifestFromInitial(InitialManifest{SessionID: "worker"})
+	initial.Paused = true
+	if err := WriteManifest(path, &initial); err != nil {
+		t.Fatal(err)
+	}
+	previous := filepath.Join(dir, "previous")
+	if err := os.Link(path, previous); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(path, path+".tmp"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := MutateManifest(path, func(m *Manifest) error {
+		m.Paused = false
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for name, paused := range map[string]bool{previous: true, path: false} {
+		m, err := ReadManifest(name)
+		if err != nil || m.SessionID != "worker" || m.Paused != paused {
+			t.Fatalf("reading %s, want paused=%t, got %v, %v", name, paused, m, err)
+		}
+	}
+}
+
+func TestConcurrentManifestWritersStageIndependently(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "session.json")
+	ids := []string{"first", "second", "third", "fourth"}
+	start := make(chan struct{})
+	results := make(chan error, len(ids))
+	for _, id := range ids {
+		go func() {
+			<-start
+			results <- WriteInitialManifest(path, InitialManifest{SessionID: id})
+		}()
+	}
+	close(start)
+	for range ids {
+		if err := <-results; err != nil {
+			t.Error(err)
+		}
+	}
+	m, err := ReadManifest(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(ids, m.SessionID) {
+		t.Fatalf("unexpected manifest ID %q", m.SessionID)
 	}
 }
