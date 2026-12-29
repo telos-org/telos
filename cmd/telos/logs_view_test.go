@@ -345,20 +345,20 @@ func TestRetryActivityPastTheBudgetReportsTheLimit(t *testing.T) {
 	}
 }
 
-func TestPauseAndResumeNotesShowTheirAuthorAndMessage(t *testing.T) {
+func TestPauseAndResumeShowOncePerPressWithTheirNote(t *testing.T) {
 	timestamp := "2026-11-21T19:00:00Z"
-	note := func(source, message string) sessionapi.SessionEvent {
-		return sessionapi.SessionEvent{Event: "external_update", Timestamp: &timestamp, Data: map[string]any{
-			"source": source, "operator": "ada@example.com", "message": message,
-		}}
+	event := func(name string, data map[string]any) sessionapi.SessionEvent {
+		return sessionapi.SessionEvent{Event: name, Timestamp: &timestamp, Data: data}
 	}
 	var output bytes.Buffer
 	printStructuredLogs(&output, []sessionapi.SessionEvent{
-		note("pause", "Fixing the cart by hand."),
-		note("resume", "The cart loads once now."),
+		event("deployment.paused", map[string]any{"message": "Paused by Ada", "note": "Fixing the cart by hand."}),
+		// An older runtime's copy of the same note.
+		event("external_update", map[string]any{"source": "pause", "operator": "ada@example.com", "message": "Fixing the cart by hand."}),
+		event("deployment.resumed", map[string]any{"message": "Resumed by Ada", "note": "The cart loads once now."}),
 	}, logViewOptions{Tail: defaultLogTail})
-	want := "[2026-11-21T19:00:00Z] [INFO] Pause note from ada@example.com — Fixing the cart by hand.\n" +
-		"[2026-11-21T19:00:00Z] [INFO] Resume note from ada@example.com — The cart loads once now.\n"
+	want := "[2026-11-21T19:00:00Z] [INFO] Paused by Ada — Fixing the cart by hand.\n" +
+		"[2026-11-21T19:00:00Z] [INFO] Resumed by Ada — The cart loads once now.\n"
 	if output.String() != want {
 		t.Fatalf("logs =\n%s", output.String())
 	}
