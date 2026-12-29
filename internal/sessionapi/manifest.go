@@ -397,8 +397,6 @@ func commitManifest(path string, data []byte) error {
 	if err := syscall.Unlink(tmp); err != nil && !os.IsNotExist(err) {
 		return &os.PathError{Op: "unlink", Path: tmp, Err: err}
 	}
-	// A VM can lose power immediately after a resume. Flush the new file
-	// before publishing it and the rename before acknowledging the change.
 	if err := writeFileAtomic(path, append(data, '\n'), 0o600); err != nil {
 		return err
 	}
