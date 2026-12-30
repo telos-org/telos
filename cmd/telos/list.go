@@ -10,7 +10,6 @@ import (
 	"text/tabwriter"
 
 	"github.com/telos-org/telos/internal/cloud"
-	"github.com/telos-org/telos/internal/config"
 	"github.com/telos-org/telos/internal/runtimeclient"
 	"github.com/telos-org/telos/internal/sessionapi"
 )
@@ -78,7 +77,6 @@ Find open comments on a proposal:
 
 	var sessions []sessionapi.Session
 	rootScoped := false
-	signedOut := false
 
 	if !*localOnly {
 		requestLimit := *limit
@@ -94,17 +92,8 @@ Find open comments on a proposal:
 			sessions = append(sessions, rootSessions...)
 			rootScoped = true
 		} else {
-			cloudConfigured, err := config.IsConfigured()
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "error: %v\n", err)
-				os.Exit(1)
-			}
-			if cloudConfigured {
-				listCloudSessions(contextOverride, *jsonOut, *limit, *wide, status)
-				return
-			}
-			signedOut = true
-			sessions = append(sessions, listLocalSessions()...)
+			listCloudSessions(contextOverride, *jsonOut, *limit, *wide, status)
+			return
 		}
 	} else {
 		sessions = append(sessions, listLocalSessions()...)
@@ -120,12 +109,9 @@ Find open comments on a proposal:
 	}
 
 	if len(visible) == 0 {
-		switch {
-		case len(candidates) == 0 && len(sessions) > 0:
+		if len(candidates) == 0 && len(sessions) > 0 {
 			fmt.Println("No top-level Goals. Use --wide to include child Goals.")
-		case signedOut && len(sessions) == 0:
-			fmt.Println("You're not logged in. Run `telos login` to see your Goals.")
-		default:
+		} else {
 			printEmptyGoalList(len(candidates), status)
 		}
 		return

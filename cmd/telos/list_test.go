@@ -937,19 +937,20 @@ func TestPrintLocalSessionDeleteReceiptUsesSessionIDForUnnamedSession(t *testing
 	}
 }
 
-func TestCmdListTellsASignedOutUserToLogIn(t *testing.T) {
-	t.Setenv(config.ConfigPathEnv, filepath.Join(t.TempDir(), "config.yaml"))
-	t.Setenv(config.APIEndpointEnv, "")
-	t.Setenv(config.AuthTokenEnv, "")
+func TestListRequiresLoginEvenWithLocalSessions(t *testing.T) {
+	configureLocalOnlyTest(t)
 	t.Setenv(config.ContextEnv, "")
 	t.Setenv("TELOS_SESSION_ID", "")
-	t.Setenv("TELOS_SESSION_DIR", filepath.Join(t.TempDir(), "sessions"))
-
-	out := captureStdout(t, func() {
-		cmdList(nil)
-	})
-	if out != "You're not logged in. Run `telos login` to see your Goals.\n" {
-		t.Fatalf("signed-out list = %q", out)
+	t.Setenv("TELOS_SESSION_DIR", t.TempDir())
+	markdown := "---\nname: reading-list\nversion: 1.0.0\n---\n# Reading List\n"
+	if _, err := store().Create(sessionapi.SessionCreateRequest{SpecMarkdown: &markdown}); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"list"}, {"list", "goals", "--json"}} {
+		out, stderr, err := inferenceCLIProcess(t, args...)
+		if err == nil || out != "" || !strings.Contains(stderr, "telos login") {
+			t.Fatalf("%v: stdout=%q stderr=%q error=%v", args, out, stderr, err)
+		}
 	}
 }
 
@@ -971,23 +972,18 @@ func TestListReportsLocalStorageErrors(t *testing.T) {
 				}
 			}
 			t.Setenv("TELOS_SESSION_DIR", path)
-			for _, local := range []bool{false, true} {
-				for _, jsonOutput := range []bool{false, true} {
-					args := []string{"list"}
-					if local {
-						args = append(args, "--local")
-					}
-					if jsonOutput {
-						args = append(args, "--json")
-					}
-					out, stderr, err := inferenceCLIProcess(t, args...)
-					if kind == "file" {
-						if err == nil || out != "" || !strings.Contains(stderr, "error: Couldn't list local Goals:") || !strings.Contains(stderr, path) {
-							t.Fatalf("%v: stdout=%q stderr=%q error=%v", args, out, stderr, err)
-						}
-					} else if err != nil || stderr != "" || (jsonOutput && !strings.Contains(out, `"goals": []`)) {
+			for _, jsonOutput := range []bool{false, true} {
+				args := []string{"list", "--local"}
+				if jsonOutput {
+					args = append(args, "--json")
+				}
+				out, stderr, err := inferenceCLIProcess(t, args...)
+				if kind == "file" {
+					if err == nil || out != "" || !strings.Contains(stderr, "error: Couldn't list local Goals:") || !strings.Contains(stderr, path) {
 						t.Fatalf("%v: stdout=%q stderr=%q error=%v", args, out, stderr, err)
 					}
+				} else if err != nil || stderr != "" || (jsonOutput && !strings.Contains(out, `"goals": []`)) {
+					t.Fatalf("%v: stdout=%q stderr=%q error=%v", args, out, stderr, err)
 				}
 			}
 		})
