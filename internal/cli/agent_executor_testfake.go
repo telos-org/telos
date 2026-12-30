@@ -12,6 +12,7 @@ import (
 
 	"github.com/telos-org/telos/internal/game"
 	"github.com/telos-org/telos/internal/platform"
+	"github.com/telos-org/telos/internal/sessionapi"
 )
 
 const testFakeScenarioRelPath = ".telos-testfake/agent.json"
@@ -19,7 +20,7 @@ const testFakeScenarioRelPath = ".telos-testfake/agent.json"
 // createAgentExecutor swaps Pi for a deterministic scenario-driven executor
 // only in binaries built with -tags telos_testfake. Tagged binaries fail closed
 // when the active workspace does not contain the private test fixture file.
-func createAgentExecutor(workspace string, cfg LocalRunConfig) (game.AgentExecutor, error) {
+func createAgentExecutor(workspace string, _ sessionapi.SessionConfig) (game.AgentExecutor, error) {
 	scenarioPath := filepath.Join(workspace, testFakeScenarioRelPath)
 	if _, err := os.Stat(scenarioPath); err != nil {
 		if os.IsNotExist(err) {

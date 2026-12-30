@@ -38,7 +38,7 @@ func RunSessionWorker(sessionDir string, once bool) (int, error) {
 	wake := make(chan os.Signal, 1)
 	signal.Notify(wake, syscall.SIGUSR1)
 	defer signal.Stop(wake)
-	return runSessionWorker(sessionDir, once, cli.RunLocalSession, wake, stop)
+	return runSessionWorker(sessionDir, once, cli.RunSession, wake, stop)
 }
 
 func runSessionWorker(

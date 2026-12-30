@@ -10,7 +10,6 @@ import (
 	"text/tabwriter"
 
 	"github.com/telos-org/telos/internal/cloud"
-	"github.com/telos-org/telos/internal/config"
 	"github.com/telos-org/telos/internal/runtimeclient"
 	"github.com/telos-org/telos/internal/sessionapi"
 )
@@ -20,16 +19,16 @@ import (
 func cmdList(args []string) {
 	fs := newCommandFlagSet("list", `telos list [goals|proposals|comments] [--filter KEY=VALUE,...] [flags]
 
-Find blocked cloud Goals:
-  telos list --cloud --filter status=blocked
+Find blocked Goals:
+  telos list --filter status=blocked
 
 Find open comments on a proposal:
   telos list comments --filter proposal=p_3f9a2b7c,status=open`)
 	filter := fs.String("filter", "", "Filter by status (proposals and comments also accept goal and author, and comments accept proposal)")
 	limit := fs.Int("limit", 0, "Maximum number of results")
 	wide := fs.Bool("wide", false, "Show child Goals and more columns")
-	localOnly := fs.Bool("local", false, "Show only local Goals")
-	cloudOnly := fs.Bool("cloud", false, "Show only Cloud Goals")
+	// TODO(rohangpta): Remove once scripts using the pre-retirement list flags have migrated.
+	cloudOnly := fs.Bool("cloud", false, "")
 	jsonOut := fs.Bool("json", false, "JSON output")
 	contextValue := cloudContextFlag(fs)
 	parseFlags(fs, args)
@@ -41,12 +40,12 @@ Find open comments on a proposal:
 	if err != nil {
 		exitUsage("%v", err)
 	}
-	if kind != "goals" && flagNamesSet(fs, "wide", "local", "cloud") {
-		exitUsage("--wide, --local, and --cloud apply only to Goals.")
-	}
-	if *localOnly && *cloudOnly {
-		fmt.Fprintln(os.Stderr, "error: Use --local or --cloud, not both.")
-		os.Exit(2)
+	if kind != "goals" {
+		for _, name := range []string{"wide", "cloud"} {
+			if flagNameSet(fs, name) {
+				exitUsage("--%s applies only to Goals.", name)
+			}
+		}
 	}
 	if *limit < 0 {
 		fmt.Fprintln(os.Stderr, "error: --limit must be 0 or greater.")
@@ -55,10 +54,6 @@ Find open comments on a proposal:
 	contextOverride, err := cloudContextOverride(fs, *contextValue)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
-		os.Exit(2)
-	}
-	if contextOverride != "" && *localOnly {
-		fmt.Fprintln(os.Stderr, "error: Use --context or --local, not both.")
 		os.Exit(2)
 	}
 	switch kind {
@@ -71,128 +66,41 @@ Find open comments on a proposal:
 	}
 	status := filters.Get("status")
 
-	if *cloudOnly || contextOverride != "" {
-		listCloudSessions(contextOverride, *jsonOut, *limit, *wide, status)
+	if ctx, ok := rootSessionContext(); ok && !*cloudOnly && contextOverride == "" {
+		listRootSessions(ctx, *jsonOut, *limit, status)
 		return
 	}
+	listCloudSessions(contextOverride, *jsonOut, *limit, *wide, status)
+}
 
-	var sessions []sessionapi.Session
-	rootScoped := false
-	signedOut := false
-
-	if !*localOnly {
-		requestLimit := *limit
-		if status != "" {
-			requestLimit = 0
-		}
-		rootSessions, handled, err := rootListSessions(requestLimit)
-		if handled {
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "error: %v\n", err)
-				os.Exit(1)
-			}
-			sessions = append(sessions, rootSessions...)
-			rootScoped = true
-		} else {
-			cloudConfigured, err := config.IsConfigured()
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "error: %v\n", err)
-				os.Exit(1)
-			}
-			if cloudConfigured {
-				listCloudSessions(contextOverride, *jsonOut, *limit, *wide, status)
-				return
-			}
-			signedOut = true
-			sessions = append(sessions, listLocalSessions()...)
-		}
-	} else {
-		sessions = append(sessions, listLocalSessions()...)
+func listRootSessions(ctx rootContext, jsonOut bool, limit int, status string) {
+	requestLimit := limit
+	if status != "" {
+		requestLimit = 0
 	}
-
-	effectiveWide := *wide || rootScoped
-	candidates := visibleListSessions(sessions, effectiveWide)
-	visible := withStatus(candidates, status, func(session sessionapi.Session) string { return displayRow(session).Status })
-	visible = limited(visible, *limit)
-	if *jsonOut {
+	sessions, err := runtimeclient.New(ctx.endpoint, ctx.token).ListSessions(requestLimit, true)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: root session list failed: %v\n", err)
+		os.Exit(1)
+	}
+	visible := withStatus(sessions, status, func(session sessionapi.Session) string { return displayRow(session).Status })
+	visible = limited(visible, limit)
+	if jsonOut {
 		printJSON(map[string]any{"goals": goalJSONList(sessionapi.SessionListItems(visible))})
 		return
 	}
-
 	if len(visible) == 0 {
-		switch {
-		case len(candidates) == 0 && len(sessions) > 0:
-			fmt.Println("No top-level Goals. Use --wide to include child Goals.")
-		case signedOut && len(sessions) == 0:
-			fmt.Println("You're not logged in. Run `telos login` to see your Goals.")
-		default:
-			printEmptyGoalList(len(candidates), status)
-		}
+		printEmptyGoalList(len(sessions), status)
 		return
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-	if effectiveWide {
-		fmt.Fprintln(w, "ID\tNAME\tTARGET\tSTATUS\tPARENT\tCOST\tSERVICE")
-	} else {
-		fmt.Fprintln(w, "ID\tNAME\tSTATUS\tSERVICE")
-	}
+	fmt.Fprintln(w, "ID\tNAME\tTARGET\tSTATUS\tPARENT\tCOST\tSERVICE")
 	for _, sess := range visible {
 		row := displayRow(sess)
-		serviceURL := optionalSessionString(sess.ServiceURL)
-		if effectiveWide {
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
-				row.Session,
-				row.Name,
-				row.Target,
-				row.Status,
-				row.Parent,
-				row.Cost,
-				serviceURL,
-			)
-			continue
-		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n",
-			row.Session,
-			row.Name,
-			row.Status,
-			serviceURL,
-		)
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+			row.Session, row.Name, row.Target, row.Status, row.Parent, row.Cost, optionalSessionString(sess.ServiceURL))
 	}
 	_ = w.Flush()
-}
-
-func rootListSessions(limit int) ([]sessionapi.Session, bool, error) {
-	ctx, ok := rootSessionContext()
-	if !ok {
-		return nil, false, nil
-	}
-	sessions, err := runtimeclient.New(ctx.endpoint, ctx.token).ListSessions(limit, true)
-	if err != nil {
-		return nil, true, fmt.Errorf("root session list failed: %w", err)
-	}
-	return sessions, true, nil
-}
-
-func listLocalSessions() []sessionapi.Session {
-	sessions, err := store().List()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "error: Couldn't list local Goals: %v\n", err)
-		os.Exit(1)
-	}
-	return sessions
-}
-
-func visibleListSessions(sessions []sessionapi.Session, wide bool) []sessionapi.Session {
-	if wide {
-		return sessions
-	}
-	visible := make([]sessionapi.Session, 0, len(sessions))
-	for _, session := range sessions {
-		if session.ParentSessionID == nil || *session.ParentSessionID == "" {
-			visible = append(visible, session)
-		}
-	}
-	return visible
 }
 
 // limited returns the first limit items, or all of them when limit is 0.

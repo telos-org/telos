@@ -26,6 +26,9 @@ func newCommandFlagSet(name, synopsis string) *flag.FlagSet {
 		w := tabwriter.NewWriter(fs.Output(), 0, 4, 2, ' ', 0)
 		hasFlags := false
 		fs.VisitAll(func(option *flag.Flag) {
+			if option.Usage == "" {
+				return
+			}
 			if !hasFlags {
 				fmt.Fprintln(fs.Output(), "\nFlags:")
 				hasFlags = true

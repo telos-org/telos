@@ -57,24 +57,6 @@ func TestCLIWithTestFakeExecutor(t *testing.T) {
 
 	waitForFakeSessionStatus(t, workspace, env, telosBin, runResp.SessionID, "completed")
 
-	listOut := runProcess(t, workspace, env, telosBin, "list", "--local", "--wide", "--json")
-	var listResp struct {
-		Sessions []struct {
-			SessionID string `json:"goal_id"`
-		} `json:"goals"`
-	}
-	mustJSON(t, listOut, &listResp)
-	listed := false
-	for _, session := range listResp.Sessions {
-		if session.SessionID == runResp.SessionID {
-			listed = true
-			break
-		}
-	}
-	if !listed {
-		t.Fatalf("session %s not present in list output:\n%s", runResp.SessionID, listOut)
-	}
-
 	describeOut := runProcess(t, workspace, env, telosBin, "describe", runResp.SessionID, "--json")
 	var describeResp struct {
 		SessionID        string   `json:"goal_id"`

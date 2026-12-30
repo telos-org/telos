@@ -111,11 +111,6 @@ json_value() {
   python3 -c 'import json,sys; print(json.load(sys.stdin).get(sys.argv[1], ""))' "$key"
 }
 
-json_has_session() {
-  local expected="$1"
-  python3 -c 'import json,sys; ids=[g.get("goal_id") for g in json.load(sys.stdin).get("goals", [])]; assert sys.argv[1] in ids' "$expected"
-}
-
 FIXTURE_DIR="$(mktemp -d)"
 mkdir -p "$FIXTURE_DIR/fixture"
 FIXTURE_SPEC_PATH="$FIXTURE_DIR/fixture/SPEC.md"
@@ -143,11 +138,11 @@ FIXTURE_SPEC
 echo "=== 1. Help and version ==="
 
 HELP="$(telos_cmd --help 2>&1)"
-check_contains "help mentions apply" "$HELP" "apply [SPEC.md]"
+check_contains "help mentions apply" "$HELP" "apply INPUT"
 check_contains "help mentions list" "$HELP" "list"
-check_contains "help mentions describe" "$HELP" "describe GOAL"
+check_contains "help mentions describe" "$HELP" "describe TARGET"
 check_contains "help mentions logs" "$HELP" "logs"
-check_contains "help mentions delete" "$HELP" "delete GOAL"
+check_contains "help mentions delete" "$HELP" "delete ID"
 check_contains "help mentions --version" "$HELP" "--version"
 
 VERSION="$(telos_cmd --version 2>&1)"
@@ -157,15 +152,15 @@ VERSION_SUB="$(telos_cmd version 2>&1)"
 check_contains "version subcommand identifies telos" "$VERSION_SUB" "telos"
 
 HELP_SHORT="$(telos_cmd -h 2>&1)"
-check_contains "-h shows usage" "$HELP_SHORT" "usage: telos"
+check_contains "-h shows usage" "$HELP_SHORT" "Usage: telos"
 
 HELP_WORD="$(telos_cmd help 2>&1)"
-check_contains "help subcommand shows usage" "$HELP_WORD" "usage: telos"
+check_contains "help subcommand shows usage" "$HELP_WORD" "Usage: telos"
 
 echo "=== 2. Error handling ==="
 
 BOGUS="$(telos_cmd bogus 2>&1 || true)"
-check_contains "unknown command says unknown" "$BOGUS" "unknown command: bogus"
+check_contains "unknown command says unknown" "$BOGUS" 'Unknown command "bogus".'
 if telos_cmd bogus >/dev/null 2>&1; then
   fail "unknown command exits non-zero"
 else
@@ -173,16 +168,16 @@ else
 fi
 
 RUN_NOARG="$(telos_cmd run 2>&1 || true)"
-check_contains "run without args shows usage" "$RUN_NOARG" "usage: telos run"
+check_contains "run without args shows usage" "$RUN_NOARG" "Usage: telos run"
 
 DESCRIBE_NOARG="$(telos_cmd describe 2>&1 || true)"
-check_contains "describe without args shows usage" "$DESCRIBE_NOARG" "usage: telos describe"
+check_contains "describe without args shows usage" "$DESCRIBE_NOARG" "Usage: telos describe"
 
 LOGS_NOARG="$(telos_cmd logs 2>&1 || true)"
-check_contains "logs without args shows usage" "$LOGS_NOARG" "usage: telos logs"
+check_contains "logs without args shows usage" "$LOGS_NOARG" "Usage: telos logs"
 
 DELETE_NOARG="$(telos_cmd delete 2>&1 || true)"
-check_contains "delete without args shows usage" "$DELETE_NOARG" "usage: telos delete"
+check_contains "delete without args shows usage" "$DELETE_NOARG" "Usage: telos delete"
 
 DESCRIBE_MISSING="$(telos_cmd describe local_missing 2>&1 || true)"
 check_contains "describe missing session says not found" "$DESCRIBE_MISSING" "not found"
@@ -195,7 +190,7 @@ DELETE_MISSING="$(telos_cmd delete local_missing 2>&1 || true)"
 check_contains "delete missing session says not found" "$DELETE_MISSING" "not found"
 
 PREVIEW_MISSING="$(telos_cmd apply nonexistent.md --dry-run 2>&1 || true)"
-check_contains "dry run missing spec is specific" "$PREVIEW_MISSING" "spec file not found"
+check_contains "dry run missing spec is specific" "$PREVIEW_MISSING" "Can't find spec file nonexistent.md."
 check_not_contains "dry run missing spec has no panic" "$PREVIEW_MISSING" "panic"
 
 echo "=== 3. Apply dry-run contract ==="
@@ -211,12 +206,8 @@ check_not_contains "signed-out dry run has no panic" "$PREVIEW_SIGNED_OUT" "pani
 
 echo "=== 4. List contract ==="
 
-LIST_HUMAN="$(telos_cmd list --local 2>&1 || true)"
-check_not_contains "list has no panic" "$LIST_HUMAN" "panic"
-
-LIST_JSON="$(telos_cmd list --local --json 2>&1 || true)"
-check_json "list --json parses" "$LIST_JSON"
-check_contains "list JSON includes goals" "$LIST_JSON" '"goals"'
+LIST_HUMAN="$(telos_cmd list 2>&1 || true)"
+check_contains "signed-out list requires login" "$LIST_HUMAN" "telos login"
 
 echo "=== 5. Fixture lifecycle ==="
 
@@ -264,14 +255,13 @@ case "$STATUS" in
   *) fail "session reached terminal state" ;;
 esac
 
-echo "=== 6. Discover and inspect ==="
+echo "=== 6. Inspect the local run by ID ==="
 
-LIST_AFTER="$(telos_fixture list --local --wide --json 2>&1 || true)"
-check_json "fixture list --json parses" "$LIST_AFTER"
-if json_has_session "$SESSION_ID" <<<"$LIST_AFTER" 2>/dev/null; then
-  pass "fixture session appears in list"
+if telos_fixture list --json >"$FIXTURE_DIR/list.json" 2>"$FIXTURE_DIR/list.err"; then
+  fail "signed-out list returned success after a local run"
 else
-  fail "fixture session appears in list"
+  check_contains "list still requires login after a local run" "$(cat "$FIXTURE_DIR/list.err")" "telos login"
+  check "signed-out list writes no JSON" test ! -s "$FIXTURE_DIR/list.json"
 fi
 
 DESCRIBE_HUMAN="$(telos_fixture describe "$SESSION_ID" 2>&1 || true)"
