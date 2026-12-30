@@ -5,8 +5,9 @@ go_library(
     srcs = [
         "agent_executor_default.go",
         "agent_executor_testfake.go",
-        "localrun.go",
         "inference.go",
+        "local.go",
+        "session.go",
         "workspace.go",
     ],
     importpath = "github.com/telos-org/telos/internal/cli",

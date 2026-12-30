@@ -167,7 +167,7 @@ func TestRunLocalSessionRecoversAfterProviderBlocker(t *testing.T) {
 					}
 				},
 			}
-			failed, err := RunLocalSessionWithExecutor(session.SessionDir, exec)
+			failed, err := runSessionWithExecutor(session.SessionDir, exec)
 			if err != nil || failed.GameResult != game.GameFailure {
 				t.Fatalf("first cycle: %#v, %v", failed, err)
 			}
@@ -179,7 +179,7 @@ func TestRunLocalSessionRecoversAfterProviderBlocker(t *testing.T) {
 					t.Fatalf("partial work was not preserved: %q, %v", data, err)
 				}
 			}
-			recovered, err := RunLocalSessionWithExecutor(session.SessionDir, exec)
+			recovered, err := runSessionWithExecutor(session.SessionDir, exec)
 			if err != nil || recovered.GameResult != game.GameSuccess {
 				t.Fatalf("recovery cycle: %#v, %v", recovered, err)
 			}
@@ -244,7 +244,7 @@ func TestRootVerifierBlockIsRecordedUnlessTheSpecChanged(t *testing.T) {
 					}
 				}
 			}
-			result, err := RunLocalSessionWithExecutor(session.SessionDir, exec)
+			result, err := runSessionWithExecutor(session.SessionDir, exec)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -837,9 +837,9 @@ func TestRunLocalSessionWithFakeExecutor(t *testing.T) {
 		},
 	}
 
-	result, err := RunLocalSessionWithExecutor(session.SessionDir, exec)
+	result, err := runSessionWithExecutor(session.SessionDir, exec)
 	if err != nil {
-		t.Fatalf("RunLocalSession: %v", err)
+		t.Fatalf("RunSession: %v", err)
 	}
 
 	if result.GameResult != game.GameSuccess {
@@ -1096,8 +1096,8 @@ func TestRunLocalPersistentSessionUsesBoundSpec(t *testing.T) {
 			Logs:   "OK\n\n<status>CONCEDE</status>\n",
 		},
 	}
-	if _, err := RunLocalSessionWithExecutor(session.SessionDir, exec); err != nil {
-		t.Fatalf("RunLocalSession: %v", err)
+	if _, err := runSessionWithExecutor(session.SessionDir, exec); err != nil {
+		t.Fatalf("RunSession: %v", err)
 	}
 
 	task := exec.firstTask()
@@ -1148,8 +1148,8 @@ func TestRunLocalSessionPromptsShareTranscript(t *testing.T) {
 			}
 		},
 	}
-	if _, err := RunLocalSessionWithExecutor(session.SessionDir, exec); err != nil {
-		t.Fatalf("RunLocalSession: %v", err)
+	if _, err := runSessionWithExecutor(session.SessionDir, exec); err != nil {
+		t.Fatalf("RunSession: %v", err)
 	}
 
 	manifest, err := sessionapi.ReadManifest(filepath.Join(session.SessionDir, "session.json"))
@@ -1212,8 +1212,8 @@ func TestRunLocalSessionGradesAddedSkills(t *testing.T) {
 			Logs:   "OK\n\n<status>CONCEDE</status>\n",
 		},
 	}
-	if _, err := RunLocalSessionWithExecutor(session.SessionDir, exec); err != nil {
-		t.Fatalf("RunLocalSession: %v", err)
+	if _, err := runSessionWithExecutor(session.SessionDir, exec); err != nil {
+		t.Fatalf("RunSession: %v", err)
 	}
 
 	verifierTask := exec.taskAt(1)
@@ -1246,8 +1246,8 @@ func TestRunLocalSessionRemovesWorkspaceAfterCheckpoint(t *testing.T) {
 			Logs:   "LGTM\n\n<status>CONCEDE</status>\n",
 		},
 	}
-	if _, err := RunLocalSessionWithExecutor(session.SessionDir, exec); err != nil {
-		t.Fatalf("RunLocalSession: %v", err)
+	if _, err := runSessionWithExecutor(session.SessionDir, exec); err != nil {
+		t.Fatalf("RunSession: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(session.SessionDir, "workspace")); !os.IsNotExist(err) {
 		t.Fatalf("default workspace should be removed after checkpoint: %v", err)
@@ -1294,8 +1294,8 @@ func TestRunLocalSessionRehydratesWorkspaceFromCheckpoint(t *testing.T) {
 			}
 		},
 	}
-	if _, err := RunLocalSessionWithExecutor(session.SessionDir, exec); err != nil {
-		t.Fatalf("RunLocalSession: %v", err)
+	if _, err := runSessionWithExecutor(session.SessionDir, exec); err != nil {
+		t.Fatalf("RunSession: %v", err)
 	}
 }
 
@@ -1337,9 +1337,9 @@ func TestRunLocalSessionResolvesRelativeSkillsAgainstOriginalSpecDir(t *testing.
 			Logs:   "ok\n\n<status>CONCEDE</status>\n",
 		},
 	}
-	result, err := RunLocalSessionWithExecutor(session.SessionDir, exec)
+	result, err := runSessionWithExecutor(session.SessionDir, exec)
 	if err != nil {
-		t.Fatalf("RunLocalSession: %v", err)
+		t.Fatalf("RunSession: %v", err)
 	}
 	if result.GameResult != game.GameSuccess {
 		t.Fatalf("game result: got %s", result.GameResult)
@@ -1372,7 +1372,7 @@ func TestRunLocalSessionRejectsMissingSessionSpecPath(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = RunLocalSessionWithExecutor(session.SessionDir, &fakeExecutor{})
+	_, err = runSessionWithExecutor(session.SessionDir, &fakeExecutor{})
 	if err == nil {
 		t.Fatal("expected missing session_spec_path error")
 	}
@@ -1424,9 +1424,9 @@ func TestRunLocalSessionStopsWhenManifestIsStopped(t *testing.T) {
 		},
 	}
 
-	result, err := RunLocalSessionWithExecutor(session.SessionDir, exec)
+	result, err := runSessionWithExecutor(session.SessionDir, exec)
 	if err != nil {
-		t.Fatalf("RunLocalSession: %v", err)
+		t.Fatalf("RunSession: %v", err)
 	}
 	if result.GameResult != game.GameStopped {
 		t.Fatalf("game result: got %s", result.GameResult)
@@ -1484,7 +1484,7 @@ func TestEndToEndSmokeTest(t *testing.T) {
 		},
 	}
 
-	result, err := RunLocalSessionWithExecutor(session.SessionDir, exec)
+	result, err := runSessionWithExecutor(session.SessionDir, exec)
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}
@@ -1589,7 +1589,7 @@ func TestSessionArtifactShape(t *testing.T) {
 		},
 	}
 
-	RunLocalSessionWithExecutor(session.SessionDir, exec)
+	runSessionWithExecutor(session.SessionDir, exec)
 
 	// Check expected files exist
 	expected := []string{
@@ -1688,7 +1688,7 @@ func TestRunDoesNothingWhileHeldOrWhileExecutionIsBusy(t *testing.T) {
 	}
 
 	setIntervention(&sessionapi.Intervention{PauseID: "p1"})
-	if result, err := RunLocalSessionWithExecutor(session.SessionDir, exec); err != nil || result.GameResult != game.GameStopped {
+	if result, err := runSessionWithExecutor(session.SessionDir, exec); err != nil || result.GameResult != game.GameStopped {
 		t.Fatalf("held run = %+v, %v", result, err)
 	}
 	idle("held by a person's pause")
@@ -1697,12 +1697,12 @@ func TestRunDoesNothingWhileHeldOrWhileExecutionIsBusy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := RunLocalSessionWithExecutor(session.SessionDir, exec); !errors.Is(err, sessionapi.ErrExecutionBusy) {
+	if _, err := runSessionWithExecutor(session.SessionDir, exec); !errors.Is(err, sessionapi.ErrExecutionBusy) {
 		t.Fatalf("run while execution is held elsewhere = %v", err)
 	}
 	idle("execution held elsewhere")
 	execution.Close()
-	if result, err := RunLocalSessionWithExecutor(session.SessionDir, exec); err != nil || result.GameResult != game.GameSuccess {
+	if result, err := runSessionWithExecutor(session.SessionDir, exec); err != nil || result.GameResult != game.GameSuccess {
 		t.Fatalf("run once free = %+v, %v", result, err)
 	}
 }
@@ -1767,7 +1767,7 @@ func TestExecStaysRefusedAfterAWorkerDiesUntilTheMachineRestarts(t *testing.T) {
 	refused("after the worker died", runExec("p1", "cmd-1"))
 
 	fake := &fakeExecutor{verifierResult: game.TurnResult{Role: "verifier", Status: game.StatusConcede, Logs: "<status>CONCEDE</status>"}}
-	if result, err := RunLocalSessionWithExecutor(sessionDir, fake); err != nil || result.GameResult != game.GameStopped {
+	if result, err := runSessionWithExecutor(sessionDir, fake); err != nil || result.GameResult != game.GameStopped {
 		t.Fatalf("replacement run while paused = %+v, %v", result, err)
 	}
 	refused("after a replacement worker saw the pause", runExec("p1", "cmd-2"))
@@ -1777,7 +1777,7 @@ func TestExecStaysRefusedAfterAWorkerDiesUntilTheMachineRestarts(t *testing.T) {
 	if _, err := store.Pause(id, false, sessionapi.Note{}); err != nil { // as Cloud lifts its pause
 		t.Fatal(err)
 	}
-	if result, err := RunLocalSessionWithExecutor(sessionDir, fake); err != nil || result.GameResult != game.GameSuccess {
+	if result, err := runSessionWithExecutor(sessionDir, fake); err != nil || result.GameResult != game.GameSuccess {
 		t.Fatalf("replacement run = %+v, %v", result, err)
 	}
 	path := filepath.Join(sessionDir, "session.json")
