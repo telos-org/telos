@@ -11,7 +11,7 @@ metadata:
 
 Telos is a goal-oriented programming system.
 
-A Telos program is a *goal specification* (`SPEC.md`): a declarative description of a service's desired state. Telos agents build the service and keep reconciling its current state toward the goal.
+A Telos program is a *goal specification* (`SPEC.md`) that describes the outcomes your software should deliver. Telos agents build and deploy the software, adapting it as needed to achieve those outcomes.
 
 This is the index of the Telos CLI guide. It ships with every Telos release and is published at `usetelos.ai/docs`.
 
