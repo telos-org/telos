@@ -128,16 +128,6 @@ telos delete g_c7d2f0a4e8
 [Use Telos](skills/telos-cli/references/use-telos.md) walks one Goal through
 its whole lifecycle, including statuses, logs, and deletion.
 
-## Local runs
-
-`telos apply` is the primary interface. For harness development, benchmarking,
-and nested execution, `telos run` executes bounded local work. It needs the
-local runtime, which the default install leaves out:
-
-```bash
-curl -fsSL https://usetelos.ai/install.sh | sh -s -- --with-telosd
-```
-
 ## Acknowledgements
 
 Telos's agent execution is powered by [Pi](https://github.com/earendil-works/pi),

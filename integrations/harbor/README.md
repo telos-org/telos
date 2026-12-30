@@ -14,6 +14,19 @@ The shim:
 - runs `telos run ... --until ...` in the benchmark workspace
 - writes the generated SPEC and Telos stdout/stderr into the Harbor trial logs
 
+## Run a benchmark spec locally
+
+To run a single spec outside Harbor, install the CLI with its companion
+runtime and configure Pi with your model provider.
+
+```bash
+curl -fsSL https://usetelos.ai/install.sh | sh -s -- --with-telosd
+telos run SPEC.md --model PROVIDER/MODEL_ID --until 1
+```
+
+Save the run ID. Use `telos describe ID` and `telos logs ID` in the same
+workspace to inspect the result. `telos list` shows Cloud Goals.
+
 ## Reproduce SCBench Circuit Eval
 
 From the Telos repo:
