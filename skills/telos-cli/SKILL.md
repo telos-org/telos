@@ -11,7 +11,7 @@ metadata:
 
 Telos is a goal-oriented programming system.
 
-You write a *goal specification* (`SPEC.md`) that describes the outcomes your software should deliver. Telos agents build, test, and deploy the software. After deployment, you can schedule agents to check the running software against your specification and fix problems they find.
+A Telos program is a *goal specification* (`SPEC.md`) that describes the outcomes your software should deliver. Telos agents build and deploy the software, adapting it as needed to achieve those outcomes.
 
 This is the index of the Telos CLI guide. It ships with every Telos release and is published at `usetelos.ai/docs`.
 
