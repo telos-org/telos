@@ -19,15 +19,16 @@ import (
 func cmdList(args []string) {
 	fs := newCommandFlagSet("list", `telos list [goals|proposals|comments] [--filter KEY=VALUE,...] [flags]
 
-Find blocked cloud Goals:
-  telos list --cloud --filter status=blocked
+Find blocked Goals:
+  telos list --filter status=blocked
 
 Find open comments on a proposal:
   telos list comments --filter proposal=p_3f9a2b7c,status=open`)
 	filter := fs.String("filter", "", "Filter by status (proposals and comments also accept goal and author, and comments accept proposal)")
 	limit := fs.Int("limit", 0, "Maximum number of results")
 	wide := fs.Bool("wide", false, "Show child Goals and more columns")
-	cloudOnly := fs.Bool("cloud", false, "Show only Cloud Goals")
+	// TODO(rohangpta): Remove once scripts using the pre-retirement list flags have migrated.
+	cloudOnly := fs.Bool("cloud", false, "")
 	jsonOut := fs.Bool("json", false, "JSON output")
 	contextValue := cloudContextFlag(fs)
 	parseFlags(fs, args)
@@ -39,8 +40,12 @@ Find open comments on a proposal:
 	if err != nil {
 		exitUsage("%v", err)
 	}
-	if kind != "goals" && flagNamesSet(fs, "wide", "cloud") {
-		exitUsage("--wide and --cloud apply only to Goals.")
+	if kind != "goals" {
+		for _, name := range []string{"wide", "cloud"} {
+			if flagNameSet(fs, name) {
+				exitUsage("--%s applies only to Goals.", name)
+			}
+		}
 	}
 	if *limit < 0 {
 		fmt.Fprintln(os.Stderr, "error: --limit must be 0 or greater.")

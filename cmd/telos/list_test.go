@@ -18,6 +18,14 @@ import (
 	"github.com/telos-org/telos/internal/spec"
 )
 
+func TestListHelpOmitsBackendFlags(t *testing.T) {
+	_, help, err := inferenceCLIProcess(t, "list", "--help")
+	if err != nil || !strings.Contains(help, "telos list --filter status=blocked") ||
+		strings.Contains(help, "--local") || strings.Contains(help, "--cloud") {
+		t.Fatalf("list --help: %v\n%s", err, help)
+	}
+}
+
 func TestDeprecatedCloudCLIReportsBuildAndKeepsJSONClean(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.UserAgent() != "telos-cli/"+Version {
@@ -994,7 +1002,8 @@ func TestListRefusesFiltersItDoesNotTake(t *testing.T) {
 		{[]string{"comments", "--filter", "on=p_3f9a2b7c"}, "error: comments can't be filtered by \"on\". Use goal, proposal, status, author.\n"},
 		{[]string{"goals", "--filter", "author=me"}, "error: goals can't be filtered by \"author\". Use status.\n"},
 		{[]string{"comments", "--filter", "status=open"}, "error: telos list comments requires --filter goal=GOAL or --filter proposal=PROPOSAL.\n"},
-		{[]string{"proposals", "--wide"}, "error: --wide and --cloud apply only to Goals.\n"},
+		{[]string{"proposals", "--wide"}, "error: --wide applies only to Goals.\n"},
+		{[]string{"proposals", "--cloud"}, "error: --cloud applies only to Goals.\n"},
 		{[]string{"changes"}, "error: Unknown listing \"changes\". Use goals, proposals, or comments.\n"},
 		{[]string{"proposals", "--filter", "goal=g_a,goal=g_b"}, "error: --filter takes goal only once.\n"},
 	} {
