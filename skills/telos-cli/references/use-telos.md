@@ -6,7 +6,7 @@ group: Getting started
 
 Telos is a goal-oriented programming system.
 
-A Telos program is a *goal specification*: a declarative description of a service's desired state. Telos agents build the service and keep reconciling its current state toward the goal.
+You write a *goal specification* (`SPEC.md`) that describes the outcomes your software should deliver. Telos agents build, test, and deploy the software. After deployment, you can schedule agents to check the running software against your specification and fix problems they find.
 
 This page takes you from installing Telos to launching your first Goal, then walks that Goal through the rest of its lifecycle.
 
