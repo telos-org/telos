@@ -1,5 +1,22 @@
 # Repository Instructions
 
+## Runtime boundaries
+
+- The CLI manages hosted Goals through Cloud's deployment API. Use the
+  status and permissions Cloud returns. Keep host and Cell administration
+  out of the public CLI.
+- `telosd` owns the Sessions API, session state, workers, and Pi execution.
+  Share execution logic between local and hosted runs. Keep command-line
+  parsing and output formatting out of the worker path.
+- `telosd` defines and validates its configuration. Cloud supplies hosted
+  models, skills, and provider settings. Never hardcode hosted defaults,
+  proxy addresses, or browser origins in the runtime.
+- TEMU manages the hosted VM, disks, network, and workload replacement.
+  Keep session recovery independent of the host and Kubernetes. On restart,
+  resume the saved session even if the bootstrap config names an older spec.
+- Only `telosd` can confirm that workers have drained and session state
+  is durable. Expose that decision through the Sessions API.
+
 ## Documentation and user-facing prose
 
 Follow [Google's developer documentation style guide](https://developers.google.com/style)
