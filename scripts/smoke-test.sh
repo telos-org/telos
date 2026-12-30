@@ -138,11 +138,11 @@ FIXTURE_SPEC
 echo "=== 1. Help and version ==="
 
 HELP="$(telos_cmd --help 2>&1)"
-check_contains "help mentions apply" "$HELP" "apply [SPEC.md]"
+check_contains "help mentions apply" "$HELP" "apply INPUT"
 check_contains "help mentions list" "$HELP" "list"
-check_contains "help mentions describe" "$HELP" "describe GOAL"
+check_contains "help mentions describe" "$HELP" "describe TARGET"
 check_contains "help mentions logs" "$HELP" "logs"
-check_contains "help mentions delete" "$HELP" "delete GOAL"
+check_contains "help mentions delete" "$HELP" "delete ID"
 check_contains "help mentions --version" "$HELP" "--version"
 
 VERSION="$(telos_cmd --version 2>&1)"
@@ -152,15 +152,15 @@ VERSION_SUB="$(telos_cmd version 2>&1)"
 check_contains "version subcommand identifies telos" "$VERSION_SUB" "telos"
 
 HELP_SHORT="$(telos_cmd -h 2>&1)"
-check_contains "-h shows usage" "$HELP_SHORT" "usage: telos"
+check_contains "-h shows usage" "$HELP_SHORT" "Usage: telos"
 
 HELP_WORD="$(telos_cmd help 2>&1)"
-check_contains "help subcommand shows usage" "$HELP_WORD" "usage: telos"
+check_contains "help subcommand shows usage" "$HELP_WORD" "Usage: telos"
 
 echo "=== 2. Error handling ==="
 
 BOGUS="$(telos_cmd bogus 2>&1 || true)"
-check_contains "unknown command says unknown" "$BOGUS" "unknown command: bogus"
+check_contains "unknown command says unknown" "$BOGUS" 'Unknown command "bogus".'
 if telos_cmd bogus >/dev/null 2>&1; then
   fail "unknown command exits non-zero"
 else
@@ -168,16 +168,16 @@ else
 fi
 
 RUN_NOARG="$(telos_cmd run 2>&1 || true)"
-check_contains "run without args shows usage" "$RUN_NOARG" "usage: telos run"
+check_contains "run without args shows usage" "$RUN_NOARG" "Usage: telos run"
 
 DESCRIBE_NOARG="$(telos_cmd describe 2>&1 || true)"
-check_contains "describe without args shows usage" "$DESCRIBE_NOARG" "usage: telos describe"
+check_contains "describe without args shows usage" "$DESCRIBE_NOARG" "Usage: telos describe"
 
 LOGS_NOARG="$(telos_cmd logs 2>&1 || true)"
-check_contains "logs without args shows usage" "$LOGS_NOARG" "usage: telos logs"
+check_contains "logs without args shows usage" "$LOGS_NOARG" "Usage: telos logs"
 
 DELETE_NOARG="$(telos_cmd delete 2>&1 || true)"
-check_contains "delete without args shows usage" "$DELETE_NOARG" "usage: telos delete"
+check_contains "delete without args shows usage" "$DELETE_NOARG" "Usage: telos delete"
 
 DESCRIBE_MISSING="$(telos_cmd describe local_missing 2>&1 || true)"
 check_contains "describe missing session says not found" "$DESCRIBE_MISSING" "not found"
@@ -190,7 +190,7 @@ DELETE_MISSING="$(telos_cmd delete local_missing 2>&1 || true)"
 check_contains "delete missing session says not found" "$DELETE_MISSING" "not found"
 
 PREVIEW_MISSING="$(telos_cmd apply nonexistent.md --dry-run 2>&1 || true)"
-check_contains "dry run missing spec is specific" "$PREVIEW_MISSING" "spec file not found"
+check_contains "dry run missing spec is specific" "$PREVIEW_MISSING" "Can't find spec file nonexistent.md."
 check_not_contains "dry run missing spec has no panic" "$PREVIEW_MISSING" "panic"
 
 echo "=== 3. Apply dry-run contract ==="
