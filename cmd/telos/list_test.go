@@ -18,61 +18,6 @@ import (
 	"github.com/telos-org/telos/internal/spec"
 )
 
-func TestVisibleListSessionsHidesChildSessionsByDefault(t *testing.T) {
-	parent := "sess_parent"
-	sessions := []sessionapi.Session{
-		{SessionID: "sess_root", Status: sessionapi.StatusRunning},
-		{SessionID: "sess_task", ParentSessionID: &parent, Status: sessionapi.StatusCompleted},
-		{SessionID: "sess_root_2", Status: sessionapi.StatusRunning},
-		{SessionID: "sess_old", Status: sessionapi.StatusStopped},
-		{SessionID: "sess_failed", Status: sessionapi.StatusFailed},
-	}
-
-	visible := visibleListSessions(sessions, false)
-	if len(visible) != 4 {
-		t.Fatalf("visible session count: got %d, want 4", len(visible))
-	}
-	if visible[0].SessionID != "sess_root" ||
-		visible[1].SessionID != "sess_root_2" ||
-		visible[2].SessionID != "sess_old" ||
-		visible[3].SessionID != "sess_failed" {
-		t.Fatalf("visible sessions: got %#v", visible)
-	}
-}
-
-func TestVisibleListSessionsWideKeepsChildSessions(t *testing.T) {
-	parent := "sess_parent"
-	sessions := []sessionapi.Session{
-		{SessionID: "sess_root", Status: sessionapi.StatusRunning},
-		{SessionID: "sess_task", ParentSessionID: &parent, Status: sessionapi.StatusCompleted},
-	}
-
-	visible := visibleListSessions(sessions, true)
-	if len(visible) != len(sessions) {
-		t.Fatalf("wide session count: got %d, want %d", len(visible), len(sessions))
-	}
-	if visible[1].SessionID != "sess_task" {
-		t.Fatalf("wide sessions should preserve child rows: got %#v", visible)
-	}
-}
-
-func TestLimitListSessionsAppliesAfterDefaultVisibility(t *testing.T) {
-	parent := "sess_parent"
-	sessions := []sessionapi.Session{
-		{SessionID: "sess_child", ParentSessionID: &parent, Status: sessionapi.StatusRunning},
-		{SessionID: "sess_a", Status: sessionapi.StatusRunning},
-		{SessionID: "sess_b", Status: sessionapi.StatusRunning},
-	}
-
-	visible := limited(visibleListSessions(sessions, false), 2)
-	if len(visible) != 2 {
-		t.Fatalf("visible limited sessions: got %d, want 2", len(visible))
-	}
-	if visible[0].SessionID != "sess_a" || visible[1].SessionID != "sess_b" {
-		t.Fatalf("limit should apply after child filtering, got %#v", visible)
-	}
-}
-
 func TestDeprecatedCloudCLIReportsBuildAndKeepsJSONClean(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.UserAgent() != "telos-cli/"+Version {
@@ -628,21 +573,15 @@ func TestRootListSessionsUsesScopedContext(t *testing.T) {
 	t.Setenv("TELOS_SESSION_ID", "sess_parent")
 	t.Setenv("TELOS_API_ENDPOINT", cluster.URL)
 
-	sessions, handled, err := rootListSessions(7)
-	if err != nil {
-		t.Fatalf("rootListSessions: %v", err)
-	}
-	if !handled {
-		t.Fatal("expected root context to be handled")
-	}
+	out := captureStdout(t, func() { cmdList([]string{"--limit", "7"}) })
 	if gotAuth != "Bearer scoped-token" {
 		t.Fatalf("authorization header: got %q", gotAuth)
 	}
 	if gotPath != "/api/sessions?limit=7&include_children=true" {
 		t.Fatalf("request path: got %q", gotPath)
 	}
-	if len(sessions) != 1 || sessions[0].SessionID != "sess_root" {
-		t.Fatalf("sessions: got %#v", sessions)
+	if !strings.Contains(out, "sess_root") || !strings.Contains(out, "PARENT") {
+		t.Fatalf("scoped list = %q", out)
 	}
 }
 
@@ -954,39 +893,10 @@ func TestListRequiresLoginEvenWithLocalSessions(t *testing.T) {
 	}
 }
 
-func TestListReportsLocalStorageErrors(t *testing.T) {
-	t.Setenv(config.ConfigPathEnv, filepath.Join(t.TempDir(), "config.yaml"))
-	t.Setenv(config.AuthTokenEnv, "")
-	t.Setenv("TELOS_SESSION_ID", "")
-	for _, kind := range []string{"missing", "empty", "file"} {
-		t.Run(kind, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "sessions")
-			switch kind {
-			case "empty":
-				if err := os.Mkdir(path, 0700); err != nil {
-					t.Fatal(err)
-				}
-			case "file":
-				if err := os.WriteFile(path, []byte("not a directory"), 0600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			t.Setenv("TELOS_SESSION_DIR", path)
-			for _, jsonOutput := range []bool{false, true} {
-				args := []string{"list", "--local"}
-				if jsonOutput {
-					args = append(args, "--json")
-				}
-				out, stderr, err := inferenceCLIProcess(t, args...)
-				if kind == "file" {
-					if err == nil || out != "" || !strings.Contains(stderr, "error: Couldn't list local Goals:") || !strings.Contains(stderr, path) {
-						t.Fatalf("%v: stdout=%q stderr=%q error=%v", args, out, stderr, err)
-					}
-				} else if err != nil || stderr != "" || (jsonOutput && !strings.Contains(out, `"goals": []`)) {
-					t.Fatalf("%v: stdout=%q stderr=%q error=%v", args, out, stderr, err)
-				}
-			}
-		})
+func TestListRejectsLocalFlag(t *testing.T) {
+	out, stderr, err := inferenceCLIProcess(t, "list", "--local")
+	if err == nil || out != "" || !strings.Contains(stderr, "flag provided but not defined: -local") {
+		t.Fatalf("list --local: stdout=%q stderr=%q error=%v", out, stderr, err)
 	}
 }
 
@@ -1084,7 +994,7 @@ func TestListRefusesFiltersItDoesNotTake(t *testing.T) {
 		{[]string{"comments", "--filter", "on=p_3f9a2b7c"}, "error: comments can't be filtered by \"on\". Use goal, proposal, status, author.\n"},
 		{[]string{"goals", "--filter", "author=me"}, "error: goals can't be filtered by \"author\". Use status.\n"},
 		{[]string{"comments", "--filter", "status=open"}, "error: telos list comments requires --filter goal=GOAL or --filter proposal=PROPOSAL.\n"},
-		{[]string{"proposals", "--wide"}, "error: --wide, --local, and --cloud apply only to Goals.\n"},
+		{[]string{"proposals", "--wide"}, "error: --wide and --cloud apply only to Goals.\n"},
 		{[]string{"changes"}, "error: Unknown listing \"changes\". Use goals, proposals, or comments.\n"},
 		{[]string{"proposals", "--filter", "goal=g_a,goal=g_b"}, "error: --filter takes goal only once.\n"},
 	} {
@@ -1127,27 +1037,11 @@ func TestListGoalsFiltersByStatus(t *testing.T) {
 	}
 }
 
-func TestLocalListDistinguishesEmptyWorkspaceFromUnmatchedFilter(t *testing.T) {
-	configureLocalOnlyTest(t)
-	t.Setenv("TELOS_SESSION_DIR", t.TempDir())
-	list := func() { cmdList([]string{"--local", "--filter", "status=completed"}) }
-	if out := captureStdout(t, list); out != "No Goals.\n" {
-		t.Fatalf("empty workspace: %q", out)
-	}
-	markdown := "---\nname: reading-list\nversion: 1.0.0\n---\n# Reading List\n"
-	if _, err := store().Create(sessionapi.SessionCreateRequest{SpecMarkdown: &markdown}); err != nil {
-		t.Fatal(err)
-	}
-	if out := captureStdout(t, list); out != "No Goals match status=completed.\n" {
-		t.Fatalf("unmatched filter: %q", out)
-	}
-}
-
 func TestListRootGoalsFiltersBeforeApplyingLimit(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		items := []sessionapi.SessionListItem{
-			{SessionID: "local_running", Status: sessionapi.StatusRunning, Runtime: sessionapi.RuntimeCloud},
-			{SessionID: "local_completed", Status: sessionapi.StatusCompleted, Runtime: sessionapi.RuntimeCloud},
+			{SessionID: "sess_running", Status: sessionapi.StatusRunning, Runtime: sessionapi.RuntimeCloud},
+			{SessionID: "sess_completed", Status: sessionapi.StatusCompleted, Runtime: sessionapi.RuntimeCloud},
 		}
 		if r.URL.Query().Get("limit") == "1" {
 			items = items[:1]
@@ -1167,7 +1061,7 @@ func TestListRootGoalsFiltersBeforeApplyingLimit(t *testing.T) {
 			ID string `json:"goal_id"`
 		}
 	}
-	if err := json.Unmarshal([]byte(out), &result); err != nil || len(result.Goals) != 1 || result.Goals[0].ID != "local_completed" {
+	if err := json.Unmarshal([]byte(out), &result); err != nil || len(result.Goals) != 1 || result.Goals[0].ID != "sess_completed" {
 		t.Fatalf("filtered goals = %s, err = %v", out, err)
 	}
 }

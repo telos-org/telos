@@ -111,11 +111,6 @@ json_value() {
   python3 -c 'import json,sys; print(json.load(sys.stdin).get(sys.argv[1], ""))' "$key"
 }
 
-json_has_session() {
-  local expected="$1"
-  python3 -c 'import json,sys; ids=[g.get("goal_id") for g in json.load(sys.stdin).get("goals", [])]; assert sys.argv[1] in ids' "$expected"
-}
-
 FIXTURE_DIR="$(mktemp -d)"
 mkdir -p "$FIXTURE_DIR/fixture"
 FIXTURE_SPEC_PATH="$FIXTURE_DIR/fixture/SPEC.md"
@@ -211,12 +206,8 @@ check_not_contains "signed-out dry run has no panic" "$PREVIEW_SIGNED_OUT" "pani
 
 echo "=== 4. List contract ==="
 
-LIST_HUMAN="$(telos_cmd list --local 2>&1 || true)"
-check_not_contains "list has no panic" "$LIST_HUMAN" "panic"
-
-LIST_JSON="$(telos_cmd list --local --json 2>&1 || true)"
-check_json "list --json parses" "$LIST_JSON"
-check_contains "list JSON includes goals" "$LIST_JSON" '"goals"'
+LIST_HUMAN="$(telos_cmd list 2>&1 || true)"
+check_contains "signed-out list requires login" "$LIST_HUMAN" "telos login"
 
 echo "=== 5. Fixture lifecycle ==="
 
@@ -264,14 +255,13 @@ case "$STATUS" in
   *) fail "session reached terminal state" ;;
 esac
 
-echo "=== 6. Discover and inspect ==="
+echo "=== 6. Inspect the local run by ID ==="
 
-LIST_AFTER="$(telos_fixture list --local --wide --json 2>&1 || true)"
-check_json "fixture list --json parses" "$LIST_AFTER"
-if json_has_session "$SESSION_ID" <<<"$LIST_AFTER" 2>/dev/null; then
-  pass "fixture session appears in list"
+if telos_fixture list --json >"$FIXTURE_DIR/list.json" 2>"$FIXTURE_DIR/list.err"; then
+  fail "signed-out list returned success after a local run"
 else
-  fail "fixture session appears in list"
+  check_contains "list still requires login after a local run" "$(cat "$FIXTURE_DIR/list.err")" "telos login"
+  check "signed-out list writes no JSON" test ! -s "$FIXTURE_DIR/list.json"
 fi
 
 DESCRIBE_HUMAN="$(telos_fixture describe "$SESSION_ID" 2>&1 || true)"
